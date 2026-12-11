@@ -1,0 +1,21 @@
+{
+  "name": "minidb",
+  "version": "1.0.0",
+  "description": "A SQL database engine written from scratch in TypeScript (no runtime dependencies)",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "start": "node src/cli.ts",
+    "demo": "node src/cli.ts sql/1-schema-and-data.sql sql/2-queries.sql sql/3-oracle-features.sql",
+    "web": "node src/server.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
