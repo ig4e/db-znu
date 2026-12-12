@@ -24,13 +24,18 @@ const RESERVED = new Set(
     'INSERT UPDATE DELETE CREATE DROP TABLE PRIMARY FOREIGN KEY REFERENCES UNIQUE CHECK DEFAULT CONSTRAINT').split(' '),
 );
 
+/** Write a stored name back into SQL, quoting names like "Order Details" or "SELECT". */
+export function sqlName(name: string): string {
+  return /^[A-Za-z_][A-Za-z0-9_$#]*$/.test(name) && !RESERVED.has(name.toUpperCase()) ? name : `"${name}"`;
+}
+
 const AGGREGATES = new Set(['COUNT', 'SUM', 'AVG', 'MIN', 'MAX']);
 /** Oracle functions that are written without parentheses. */
 const NO_PAREN_FUNCTIONS = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP']);
 
 /** Parse a script: statements separated by ';' (or a line with just '/', as in SQL*Plus). */
-export function parseScript(sql: string): { stmt: Statement; text: string }[] {
-  const p = new Parser(sql);
+export function parseScript(sql: string, tokens?: Token[]): { stmt: Statement; text: string }[] {
+  const p = new Parser(sql, tokens);
   const out: { stmt: Statement; text: string }[] = [];
   for (;;) {
     while (p.acceptSymbol(';', '/')); // skip empty statements
@@ -55,9 +60,9 @@ class Parser {
   private tokens: Token[];
   private pos = 0; // index of the next token to read
 
-  constructor(sql: string) {
+  constructor(sql: string, tokens = tokenize(sql)) {
     this.sql = sql;
-    this.tokens = tokenize(sql);
+    this.tokens = tokens;
   }
 
   // ───────────── token helpers ─────────────
@@ -238,7 +243,10 @@ class Parser {
       else if (this.acceptWord('UNIQUE')) table.constraints.push({ kind: 'unique', name, columns: [col.name] });
       else if (this.acceptWord('CHECK')) table.constraints.push({ kind: 'check', name, check: this.checkCondition() });
       else if (this.acceptWord('REFERENCES')) table.constraints.push(this.references(name, [col.name]));
-      else if (this.acceptWord('NOT', 'NULL')) col.notNull = true;
+      else if (this.acceptWord('NOT', 'NULL')) {
+        col.notNull = true;
+        if (name) col.notNullName = name;
+      }
       else if (this.acceptWord('NULL')) col.notNull = false;
       else if (this.acceptWord('DEFAULT')) col.default = this.expressionText(() => this.additive());
       else if (this.acceptWord('GENERATED')) col.identity = this.identity();

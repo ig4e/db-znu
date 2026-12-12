@@ -5,14 +5,21 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { Database } from '../src/database.ts';
 
+// Check the whole script and expose the final rows by column name for assertions.
+function query(db: Database, sql: string) {
+  const results = db.execute(sql);
+  for (const result of results) assert.ifError(result.error);
+  const { columns, rows } = results.at(-1)!;
+  return rows.map(row => Object.fromEntries(columns.map((column,i) => [column,row[i]])));
+}
+
 const bookstore = () => {
   const db = new Database();
-  const results = db.execute(fs.readFileSync('sql/1-schema-and-data.sql', 'utf8'));
-  assert.deepEqual(results.filter((r) => r.error).map((r) => r.error), []);
+  query(db, fs.readFileSync('sql/1-schema-and-data.sql', 'utf8'));
   return db;
 };
 const errorOf = (db: Database, sql: string) => db.execute(sql).at(-1)!.error ?? '';
-const one = (db: Database, sql: string) => Object.values(db.query(sql)[0])[0];
+const one = (db: Database, sql: string) => Object.values(query(db, sql)[0])[0];
 
 test('every assignment query (Q3–Q44) runs without errors', () => {
   const db = bookstore();
@@ -32,7 +39,7 @@ test('bonus script: exactly the 11 statements meant to fail do fail', () => {
 
 test('identity column numbers categories from 200', () => {
   const db = bookstore();
-  assert.deepEqual(db.query("SELECT CatId FROM CATEGORY WHERE CatName IN ('Programming', 'Data Science') ORDER BY 1"), [
+  assert.deepEqual(query(db, "SELECT CatId FROM CATEGORY WHERE CatName IN ('Programming', 'Data Science') ORDER BY 1"), [
     { CatId: 200 }, { CatId: 210 },
   ]);
 });
@@ -59,7 +66,7 @@ test('NUMBER(p,s) rounds to the scale and rejects values over the precision', ()
   const db = new Database();
   db.execute('CREATE TABLE T (Amount NUMBER(5, 2), Qty NUMBER(3))');
   db.execute('INSERT INTO T VALUES (12.345, 7.6)');
-  assert.deepEqual(db.query('SELECT Amount, Qty FROM T'), [{ Amount: 12.35, Qty: 8 }]);
+  assert.deepEqual(query(db, 'SELECT Amount, Qty FROM T'), [{ Amount: 12.35, Qty: 8 }]);
   assert.match(errorOf(db, 'INSERT INTO T VALUES (1000, 1)'), /ORA-01438/);
 });
 
@@ -71,7 +78,7 @@ test('transactions: DML is pending until COMMIT; ROLLBACK and SAVEPOINT undo it;
   assert.equal(one(db, 'SELECT COUNT(*) FROM BOOK_ORDER'), 16);
 
   db.execute("INSERT INTO AUTHOR VALUES (70, 'A', 'B', 'X'); SAVEPOINT s1; INSERT INTO AUTHOR VALUES (71, 'C', 'D', 'X'); ROLLBACK TO s1; COMMIT;");
-  assert.deepEqual(db.query('SELECT AuthId FROM AUTHOR WHERE AuthId >= 70'), [{ AuthId: 70 }]);
+  assert.deepEqual(query(db, 'SELECT AuthId FROM AUTHOR WHERE AuthId >= 70'), [{ AuthId: 70 }]);
 
   db.execute('DELETE FROM AUTHOR WHERE AuthId = 70');
   db.execute('CREATE TABLE X (A NUMBER)'); // DDL commits the pending delete
@@ -99,7 +106,7 @@ test('committed data is saved to disk; uncommitted data is not', () => {
   a.execute("CREATE TABLE T (Id NUMBER GENERATED ALWAYS AS IDENTITY (START WITH 5 INCREMENT BY 5), Name VARCHAR2(10)); INSERT INTO T (Name) VALUES ('x'); COMMIT; INSERT INTO T (Name) VALUES ('lost');");
   const b = new Database(file);
   b.execute("INSERT INTO T (Name) VALUES ('y')");
-  assert.deepEqual(b.query('SELECT Name FROM T'), [{ Name: 'x' }, { Name: 'y' }]); // 'lost' was never committed
+  assert.deepEqual(query(b, 'SELECT Name FROM T'), [{ Name: 'x' }, { Name: 'y' }]); // 'lost' was never committed
   assert.equal(one(b, 'SELECT MIN(Id) FROM T'), 5);
   assert.match(errorOf(b, "INSERT INTO T VALUES (1, 'z')"), /ORA-32795/);
   assert.match(errorOf(b, "INSERT INTO T (Name) VALUES ('far too long')"), /ORA-12899/);
@@ -143,18 +150,18 @@ test('Oracle expressions and functions', () => {
 
 test('joins, set operators, grouping and subqueries', () => {
   const db = bookstore();
-  const empty = db.query('SELECT c.CatName FROM CATEGORY c LEFT JOIN BOOK b ON c.CatId = b.CatId WHERE b.BookId IS NULL ORDER BY c.CatName');
+  const empty = query(db, 'SELECT c.CatName FROM CATEGORY c LEFT JOIN BOOK b ON c.CatId = b.CatId WHERE b.BookId IS NULL ORDER BY c.CatName');
   assert.deepEqual(empty.map((r) => r.CatName), ['Art', 'Children', 'Poetry', 'Self-Help']);
-  assert.equal(db.query('SELECT c.CatName FROM BOOK b FULL OUTER JOIN CATEGORY c ON b.CatId = c.CatId').length, 18);
-  const buyers = db.query('SELECT Fname FROM CUSTOMER c WHERE EXISTS (SELECT 1 FROM BOOK_ORDER o WHERE o.CustId = c.CustId AND o.Quantity >= 4) ORDER BY 1');
+  assert.equal(query(db, 'SELECT c.CatName FROM BOOK b FULL OUTER JOIN CATEGORY c ON b.CatId = c.CatId').length, 18);
+  const buyers = query(db, 'SELECT Fname FROM CUSTOMER c WHERE EXISTS (SELECT 1 FROM BOOK_ORDER o WHERE o.CustId = c.CustId AND o.Quantity >= 4) ORDER BY 1');
   assert.deepEqual(buyers, [{ Fname: 'Mohamed' }, { Fname: 'Salma' }]);
   assert.equal(one(db, 'SELECT Title FROM BOOK WHERE Price = (SELECT MAX(Price) FROM BOOK)'), 'Data Mining Concepts');
-  assert.equal(db.query('SELECT AuthId FROM AUTHOR MINUS SELECT AuthId FROM BOOK').length, 1);
-  assert.equal(db.query('SELECT Country FROM AUTHOR UNION SELECT Country FROM AUTHOR').length, 7);
-  assert.deepEqual(db.query('SELECT Title FROM BOOK ORDER BY Pages DESC FETCH FIRST 1 ROWS ONLY'), [{ Title: 'Data Mining Concepts' }]);
-  assert.deepEqual(db.query('SELECT ROWNUM AS n FROM BOOK WHERE ROWNUM <= 2'), [{ n: 1 }, { n: 2 }]);
+  assert.equal(query(db, 'SELECT AuthId FROM AUTHOR MINUS SELECT AuthId FROM BOOK').length, 1);
+  assert.equal(query(db, 'SELECT Country FROM AUTHOR UNION SELECT Country FROM AUTHOR').length, 7);
+  assert.deepEqual(query(db, 'SELECT Title FROM BOOK ORDER BY Pages DESC FETCH FIRST 1 ROWS ONLY'), [{ Title: 'Data Mining Concepts' }]);
+  assert.deepEqual(query(db, 'SELECT ROWNUM AS n FROM BOOK WHERE ROWNUM <= 2'), [{ n: 1 }, { n: 2 }]);
   // Oracle sorts NULLs last in ascending order
-  assert.equal(db.query('SELECT BirthDate FROM CUSTOMER ORDER BY BirthDate').at(-1)!.BirthDate, null);
+  assert.equal(query(db, 'SELECT BirthDate FROM CUSTOMER ORDER BY BirthDate').at(-1)!.BirthDate, null);
   assert.match(errorOf(db, 'SELECT Title, COUNT(*) FROM BOOK GROUP BY CatId'), /ORA-00979/);
   assert.match(errorOf(db, 'SELECT CatId FROM BOOK b JOIN CATEGORY c ON b.CatId = c.CatId'), /ORA-00918/);
 });
@@ -171,4 +178,42 @@ test('helpful syntax errors', () => {
   assert.match(errorOf(db, 'SELEC * FROM x'), /ORA-00900.*'SELEC'/);
   assert.match(errorOf(db, 'SELECT 1'), /Expected FROM near end of input/);
   assert.match(errorOf(db, 'SELECT (1 FROM DUAL'), /ORA-00907/);
+});
+
+test('Studio traces actual intermediate row counts and isolates statements', () => {
+  const db = new Database();
+  db.execute('CREATE TABLE t (n NUMBER); INSERT INTO t VALUES (1); INSERT INTO t VALUES (2); INSERT INTO t VALUES (2);');
+  const [query, failed, undo] = db.execute(`
+    SELECT a.n, COUNT(*) FROM t a JOIN t b ON a.n = b.n
+    WHERE a.n > 1 GROUP BY a.n HAVING COUNT(*) > 1 ORDER BY a.n FETCH FIRST 1 ROW ONLY;
+    SELECT 1 / 0 FROM t;
+    ROLLBACK;
+  `, true);
+  assert.deepEqual(query.rows, [[2, 4]]);
+  assert.deepEqual(query.trace?.map(step => [step.stage, step.count]), [
+    ['FROM', 3], ['INNER JOIN', 5], ['WHERE', 4], ['GROUP BY', 1],
+    ['HAVING', 1], ['SELECT', 1], ['ORDER BY', 1], ['FETCH FIRST', 1],
+  ]);
+  assert.ok(failed.error);
+  assert.deepEqual(failed.trace?.map(step => step.stage), ['FROM']);
+  assert.equal(undo.trace?.[0].stage, 'ROLLBACK');
+  assert.equal(db.execute('SELECT * FROM t')[0].trace, undefined);
+});
+
+test('Studio table SQL recreates the live schema, including defaults, constraints and quoted names', () => {
+  const db = bookstore();
+  query(db, 'CREATE TABLE "Order Notes" ("From" NUMBER PRIMARY KEY, note VARCHAR2(50) DEFAULT \'note\')');
+  const tables = db.schema();
+  const sql = tables.map(t => t.sql).join('\n');
+  assert.match(sql, /START WITH 200 INCREMENT BY 1/);
+  assert.match(sql, /CONSTRAINT NN_CATEGORY_NAME NOT NULL/);
+  assert.match(sql, /ON DELETE CASCADE/);
+  assert.match(sql, /DEFAULT SYSDATE/);
+  const copy = new Database();
+  query(copy, sql);
+  assert.deepEqual(copy.schema(), tables.map(t => ({ ...t, rows: 0 })));
+  assert.deepEqual(query(copy, tables.at(-1)!.selectSql), []);
+
+  query(db, 'DROP TABLE CATEGORY CASCADE CONSTRAINTS');
+  assert.doesNotMatch(db.schema().find(t => t.name === 'BOOK')!.sql, /FK_BOOK_CATEGORY/);
 });

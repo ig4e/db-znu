@@ -68,6 +68,7 @@ export interface ColumnDef {
   size: number | null; // VARCHAR2(50) -> 50, NUMBER(6,2) -> 6
   scale: number | null; // NUMBER(6,2) -> 2
   notNull: boolean;
+  notNullName?: string;
   identity: { start: number; step: number; always: boolean } | null; // GENERATED ... AS IDENTITY
   default: string | null; // SQL text of the DEFAULT expression, e.g. 'SYSDATE'
 }

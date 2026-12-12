@@ -10,7 +10,7 @@
  */
 import { SqlError } from './errors.ts';
 
-export type TokenKind = 'number' | 'string' | 'word' | 'symbol' | 'eof';
+type TokenKind = 'number' | 'string' | 'word' | 'symbol' | 'eof';
 
 export interface Token {
   kind: TokenKind;

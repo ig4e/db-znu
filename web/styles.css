@@ -1,0 +1,139 @@
+@import "tailwindcss" source(none);
+@source "./index.html";
+@source "./studio.js";
+
+@layer base {
+  :root {
+    color-scheme:light dark;
+    --mono:"Cascadia Mono",Consolas,monospace;
+    --kw:light-dark(#7941ba,#cba5ff);
+    --fn:light-dark(#2456b5,#8ec3ff);
+    --num:light-dark(#00766a,#69d8c7);
+    --str:light-dark(#a54815,#ffba8c);
+  }
+  * { @apply min-w-0 border-neutral-200 dark:border-neutral-800; scrollbar-width:thin }
+  body { @apply text-sm }
+  button, summary { @apply flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors hover:bg-neutral-200/60 dark:hover:bg-neutral-800 }
+  button:disabled { @apply cursor-wait opacity-50 }
+  svg { @apply size-4 shrink-0 }
+  h2 { @apply text-sm font-semibold tracking-tight }
+  small,time { @apply ml-auto shrink-0 text-xs font-normal tabular-nums text-neutral-500 dark:text-neutral-400 }
+  summary { @apply list-none py-2 font-semibold }
+  summary::-webkit-details-marker { display:none }
+  summary:before { content:""; @apply mr-1 ml-0.5 size-1.5 shrink-0 -rotate-45 border-r-[1.5px] border-b-[1.5px] border-neutral-500 }
+  details[open]>summary:before { @apply -translate-y-px rotate-45 }
+  pre {font-family:var(--mono)}
+}
+@layer components {
+  #sidebar { width:clamp(270px,23vw,328px) }
+  [data-side] { @apply justify-center text-neutral-500 dark:text-neutral-400 }
+  [data-side][aria-pressed=true],[data-format][aria-pressed=true] { @apply bg-white text-black shadow-sm dark:bg-neutral-700 dark:text-white }
+  #examples details+details { @apply mt-1 border-t pt-1 }
+  #examples summary { @apply sticky top-0 z-10 bg-neutral-50 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 }
+  .example { @apply w-full items-baseline gap-2.5 py-2 text-left text-[13px] leading-5 font-normal text-neutral-700 dark:text-neutral-300 }
+  .example span { @apply line-clamp-2 wrap-anywhere first-letter:uppercase }
+  .example.active { @apply bg-neutral-200 text-black dark:bg-neutral-800 dark:text-white }
+  .example b { @apply min-w-9 shrink-0 rounded-md bg-indigo-100/80 px-1 py-0.5 text-center font-mono text-[11px] leading-4 font-semibold text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300 }
+  .example b.bonus { @apply bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300 }
+  .disclosure { @apply shrink-0 px-1 py-2.5 text-neutral-500 dark:text-neutral-400 }
+  .disclosure[aria-expanded=true] svg { transform:rotate(90deg) }
+  .definition { @apply flex-1 py-2.5 text-left font-mono wrap-anywhere }
+  .definition small { @apply font-sans }
+  #tableDialog {
+    @apply m-auto max-h-[85dvh] w-[min(46rem,94vw)] rounded-xl border bg-white text-neutral-900 shadow-xl dark:bg-neutral-900 dark:text-neutral-100;
+  }
+  #tableDialog[open] { @apply flex flex-col }
+  #tableDialog::backdrop { @apply bg-black/50 backdrop-blur-xs }
+  #tableDialog > div { @apply shrink-0 }
+  #tableSql { @apply py-5 leading-6 }
+  .cols { @apply mb-2 ml-3 border-l pl-2 }
+  .col { @apply flex flex-wrap items-center gap-1.5 wrap-anywhere p-1 font-mono text-xs }
+  .type { @apply ml-auto text-[11px] text-neutral-500 dark:text-neutral-400 }
+  .badge { @apply rounded bg-neutral-100 px-1.5 py-0.5 text-center font-mono text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 }
+  .cols button { @apply mt-1 border text-xs }
+  .work { grid-template-rows:minmax(0,42%) minmax(0,1fr) }
+  .work.expanded,.work.tree-expanded { grid-template-rows:minmax(0,1fr) }
+  .tree-expanded .editing,.expanded .output { display:none }
+  .panel { @apply flex min-h-0 flex-col overflow-hidden rounded-xl border bg-white shadow-xs dark:bg-neutral-900 }
+  #clear,#expand { @apply text-neutral-500 hover:text-black dark:text-neutral-400 dark:hover:text-white }
+  kbd { @apply border-l border-current/30 pl-2 font-sans text-xs opacity-80 max-sm:hidden }
+  .editor pre,textarea {
+    @apply absolute inset-0 left-11 m-0 overflow-auto border-none px-3 py-3.5 whitespace-pre-wrap wrap-anywhere;
+    font:14px/22px var(--mono); tab-size:2; scrollbar-gutter:stable;
+  }
+  textarea { @apply h-full w-[calc(100%-2.75rem)] resize-none bg-transparent text-transparent caret-black outline-none dark:caret-white }
+  textarea::placeholder { @apply text-neutral-600 opacity-100 dark:text-neutral-400 }
+  #hl,#lines {pointer-events:none}
+  #lines { @apply right-auto left-0 w-11 overflow-hidden px-1 pr-2 text-right text-[12px] text-neutral-400 dark:text-neutral-500; scrollbar-gutter:auto }
+  .t-kw {color:var(--kw)} .t-str {color:var(--str)} .t-num {color:var(--num)} .t-fn {color:var(--fn)}
+  .t-cmt { @apply text-neutral-500 }
+  #pending:not([hidden]) { @apply flex flex-wrap items-center gap-2 border-t bg-neutral-100 px-3 py-1.5 text-xs dark:bg-neutral-800 }
+  #pending button { @apply border bg-white px-2 py-1 text-xs dark:bg-neutral-900 }
+  .output { container-type:inline-size }
+  nav { @apply flex shrink-0 flex-wrap items-center gap-x-4 border-b px-4 }
+  #status { @apply ml-auto flex items-center gap-2 text-xs tabular-nums text-neutral-600 dark:text-neutral-300 }
+  #status:empty { display:none }
+  #status time { @apply border-l pl-3 ml-1 }
+  nav button { @apply shrink-0 rounded-none border-b-2 border-transparent px-1 py-3 text-neutral-500 hover:bg-transparent hover:text-black dark:text-neutral-400 dark:hover:bg-transparent dark:hover:text-white }
+  nav button[aria-pressed=true] { @apply border-current text-black dark:text-white }
+  .card+.card { @apply border-t }
+  .tree-tools { @apply sticky top-0 z-10 flex items-center gap-1 border-b bg-white px-3 py-1.5 text-[13px] dark:bg-neutral-900 }
+  .tree-tools b { @apply mr-auto font-semibold }
+  .tree-tools button { @apply shrink-0 text-xs }
+  .tree-tools [data-format] { @apply py-1 }
+  @container (max-width:440px) {
+    .tree-tools b { display:none }
+    .tree-tools [role=group] { margin-right:auto }
+  }
+  .ast { @apply px-3 py-2 font-mono text-[13px] leading-5 }
+  .ast summary { @apply w-fit py-1 font-medium }
+  .ast .branches { @apply ml-3 border-l pl-3 }
+  .leaf { @apply py-0.5 pl-2 }
+  @container (max-width:740px) {
+    nav { @apply gap-x-2 px-2 }
+    nav button { @apply gap-1 text-xs }
+    nav button svg { display:none }
+  }
+  @container (max-width:560px) {
+    nav { @apply justify-between gap-x-0 px-1 }
+    #status { @apply w-full justify-end border-t px-2 py-1.5 }
+    .ast .branches { @apply ml-1 pl-1 }
+  }
+  .sql { @apply bg-neutral-50 px-4 py-3 text-[13px] leading-5 whitespace-pre-wrap dark:bg-neutral-950 }
+  table { @apply w-full text-left text-[13px] tabular-nums }
+  th,td { @apply max-w-lg min-w-24 border-b px-4 py-2.5 }
+  th { @apply bg-neutral-50 font-semibold dark:bg-neutral-800 }
+  tbody tr { @apply hover:bg-neutral-50 dark:hover:bg-neutral-800 }
+  .index { @apply w-12 min-w-10 text-right font-mono text-xs text-neutral-400 }
+  .null,.empty { @apply text-neutral-500 dark:text-neutral-400 }
+  .msg,.step { @apply flex items-center gap-2 px-4 py-3 text-[13px] }
+  .err { @apply border-l-4 border-current font-mono }
+  .empty { @apply px-3 py-7 text-center }
+  .tokens { @apply flex flex-wrap gap-1.5 px-4 pb-4 }
+  .tok { @apply rounded-md border px-2 py-1 font-mono text-[13px] }
+  .tok b { @apply block font-sans text-[11px] font-normal text-neutral-500 dark:text-neutral-400 }
+  .step { @apply grid grid-cols-[26px_minmax(70px,0.45fr)_1fr_auto] border-b }
+  .step b { @apply font-mono font-semibold }
+  .step strong { @apply flex items-center justify-end gap-3 font-medium tabular-nums }
+  .step strong>i { @apply hidden h-1.5 w-24 rounded-full bg-neutral-100 lg:block dark:bg-neutral-800 }
+  .step i>i { @apply block h-full rounded-full bg-neutral-600 dark:bg-neutral-300 }
+  .step span { @apply text-neutral-600 dark:text-neutral-400 }
+  @media(max-width:800px) {
+    #sidebar { @apply absolute inset-y-0 left-0 z-20 w-[min(330px,100%)] shadow-xl }
+    .work { grid-template-rows:minmax(0,45%) minmax(0,1fr) }
+  }
+  @media(max-width:540px) {
+    nav button { @apply px-1 text-xs }
+    nav svg { display:none }
+    td,th { @apply min-w-16 px-2 py-2 }
+    .index { @apply w-7 min-w-7 }
+    .step,.msg { @apply p-2.5 text-xs }
+    .editor pre,textarea {font-size:13px}
+    #pending:not([hidden]) { @apply gap-1 p-1 text-[11px] }
+    #pending button { @apply px-1 text-[11px] }
+  }
+  @media(max-height:520px) {
+    body {height:auto; min-height:100dvh}
+    main {height:580px}
+  }
+}

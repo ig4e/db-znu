@@ -15,31 +15,18 @@ import { parseScript } from './parser.ts';
 const PORT = Number(process.env.PORT ?? 3000);
 const db = new Database(process.env.DB_FILE ?? 'data/bookstore.json');
 
-// First run: load the bookstore so the studio is never empty.
-if (db.schema().length === 0) db.execute(fs.readFileSync('sql/1-schema-and-data.sql', 'utf8'));
+const setup = fs.readFileSync('sql/1-schema-and-data.sql', 'utf8').trim();
+if (db.schema().length === 0) db.execute(setup);
 
-/** Split the .sql files into clickable examples. */
-function examples() {
-  const out: { group: string; title: string; sql: string }[] = [];
-  const files: [string, string][] = [
-    ['Part 1 · DDL & Data', 'sql/1-schema-and-data.sql'],
-    ['Parts 2–4 · Queries', 'sql/2-queries.sql'],
-    ['Bonus · Oracle features', 'sql/3-oracle-features.sql'],
-  ];
-  for (const [group, file] of files) {
-    const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-    if (group.startsWith('Part 1')) {
-      out.push({ group, title: 'Rebuild the whole database (Q1 + Q2)', sql: text.trim() });
-      continue;
-    }
-    // Each example starts with a "-- Q12: ..." or "-- B3: ..." comment line
-    for (const block of text.split(/\n(?=-- [QB]\d+)/).slice(1)) {
-      const [first, ...rest] = block.split('\n');
-      const sql = rest.join('\n').split(/\n\/\*/)[0].trim();
-      out.push({ group, title: first.replace(/^--\s*/, ''), sql });
-    }
+// Each "-- Q12: ..." or "-- B3: ..." heading starts a sidebar example.
+const examples = [{ title: 'Rebuild database (Q1 + Q2)', sql: setup }];
+for (const file of ['sql/2-queries.sql', 'sql/3-oracle-features.sql']) {
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  for (const block of text.split(/\n(?=-- [QB]\d+:)/).slice(1)) {
+    const [heading, ...lines] = block.split('\n');
+    const sql = lines.join('\n').split(/\n\/\*/)[0].trim();
+    examples.push({ title: heading.slice(3), sql });
   }
-  return out;
 }
 
 function send(res: http.ServerResponse, status: number, body: unknown, type = 'application/json') {
@@ -57,20 +44,27 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && (req.url === '/' || req.url === '/index.html'))
       return send(res, 200, fs.readFileSync('web/index.html', 'utf8'), 'text/html');
+    if (req.method === 'GET' && req.url === '/studio.css')
+      return send(res, 200, fs.readFileSync('web/studio.css', 'utf8'), 'text/css');
+    if (req.method === 'GET' && req.url === '/studio.js')
+      return send(res, 200, fs.readFileSync('web/studio.js', 'utf8'), 'text/javascript');
     if (req.method === 'GET' && req.url === '/api/schema') return send(res, 200, { tables: db.schema(), pending: db.pending });
-    if (req.method === 'GET' && req.url === '/api/examples') return send(res, 200, examples());
+    if (req.method === 'GET' && req.url === '/api/examples') return send(res, 200, examples);
     if (req.method === 'POST' && req.url === '/api/query') {
       const { sql = '' } = await readJson(req);
-      const results = db.execute(sql);
+      const results = db.execute(sql, true);
       return send(res, 200, { results, pending: db.pending });
     }
     if (req.method === 'POST' && req.url === '/api/explain') {
       const { sql = '' } = await readJson(req);
+      // Valid tokens are still useful when the parser rejects the grammar.
+      let tokens;
       try {
-        const tokens = tokenize(sql).filter((t) => t.kind !== 'eof').map((t) => ({ kind: t.kind, text: sql.slice(t.start, t.end) }));
-        return send(res, 200, { tokens, ast: parseScript(sql).map((s) => s.stmt) });
+        const input = tokenize(sql);
+        tokens = input.slice(0, -1).map((t) => ({ kind: t.kind, text: sql.slice(t.start, t.end) }));
+        return send(res, 200, { tokens, ast: parseScript(sql, input).map((s) => s.stmt) });
       } catch (e) {
-        return send(res, 200, { error: (e as Error).message });
+        return send(res, 200, { tokens, error: (e as Error).message });
       }
     }
     send(res, 404, { error: 'Not found' });

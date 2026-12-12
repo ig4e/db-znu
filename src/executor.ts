@@ -53,41 +53,56 @@ const lc = (s: string) => s.toLowerCase();
 
 // ═════════════════════════ SELECT ═════════════════════════
 
+/** Completed stages of the outer query. Counts come from the actual intermediate arrays. */
+export type Trace = { stage: string; detail: string; count?: number }[];
+
 /** Run a full SELECT statement and return its column headers and rows. */
-export function runSelect(s: SelectStmt, db: Catalog, outer: Context | null = null): { columns: string[]; rows: Value[][] } {
-  const first = runCore(s, db, outer);
+export function runSelect(s: SelectStmt, db: Catalog, outer: Context | null = null, trace?: Trace): { columns: string[]; rows: Value[][] } {
+  const first = runCore(s, db, outer, trace);
   let rows = first.rows;
 
   for (const { op, core } of s.compounds) {
-    const other = runCore(core, db, outer);
+    const other = runCore(core, db, outer, trace);
     if (other.columns.length !== first.columns.length) throw new SqlError('ORA-01789: query block has incorrect number of result columns');
     rows = combine(op, rows, other.rows);
+    trace?.push({ stage: op, detail: 'Combine both results', count: rows.length });
   }
-  if (s.orderBy.length > 0) rows = sortRows(rows, s, first.columns);
-  if (s.fetchFirst !== null) rows = rows.slice(0, s.fetchFirst);
+  if (s.orderBy.length > 0) {
+    rows = sortRows(rows, s, first.columns);
+    trace?.push({ stage: 'ORDER BY', detail: 'Sort the result', count: rows.length });
+  }
+  if (s.fetchFirst !== null) {
+    rows = rows.slice(0, s.fetchFirst);
+    trace?.push({ stage: 'FETCH FIRST', detail: `Limit to ${s.fetchFirst}`, count: rows.length });
+  }
 
   return { columns: first.columns, rows: rows.map((r) => r.values) };
 }
 
 /** One SELECT block. Each numbered step below is one clause of the query. */
-function runCore(s: SelectCore, db: Catalog, outer: Context | null): { columns: string[]; rows: ResultRow[] } {
+function runCore(s: SelectCore, db: Catalog, outer: Context | null, trace?: Trace): { columns: string[]; rows: ResultRow[] } {
   const sources = s.from.map((j) => ({ alias: j.alias, table: db.table(j.table) }));
   const aliases = sources.map((src) => src.alias);
   const repeated = aliases.find((a, i) => aliases.indexOf(a) !== i);
   if (repeated) throw new SqlError(`ORA-00918: table '${repeated}' appears twice — give one of them an alias`);
   const contextFor = (row: Row, group: Row[] | null = null): Context => ({ db, sources, row, group, outer });
 
-  let rows = joinTables(s, sources, contextFor); // 1. FROM + JOIN
+  let rows = joinTables(s, sources, contextFor, trace); // 1. FROM + JOIN
   rows = filterWhere(rows, s.where, contextFor); // 2. WHERE
+  if (s.where) trace?.push({ stage: 'WHERE', detail: 'Keep matching rows', count: rows.length });
 
   let contexts: Context[]; // one per output row
-  if (isGrouped(s)) contexts = groupRows(rows, s, contextFor); // 3. GROUP BY + 4. HAVING: one context per group
+  if (isGrouped(s)) contexts = groupRows(rows, s, contextFor, trace); // 3. GROUP BY + 4. HAVING: one context per group
   else contexts = rows.map((row) => contextFor(row)); //           otherwise one context per row
 
   const { columns, getters } = selectList(s.columns, sources); // 5. SELECT list
   let output = contexts.map((context) => ({ context, values: getters.map((get) => get(context)) }));
 
-  if (s.distinct) output = removeDuplicates(output); // 6. DISTINCT
+  trace?.push({ stage: 'SELECT', detail: columns.join(', '), count: output.length });
+  if (s.distinct) {
+    output = removeDuplicates(output);
+    trace?.push({ stage: 'DISTINCT', detail: 'Remove duplicates', count: output.length });
+  }
   return { columns, rows: output };
 }
 
@@ -95,7 +110,7 @@ function runCore(s: SelectCore, db: Catalog, outer: Context | null): { columns: 
  * FROM + JOIN with "nested loops": start with one empty row, then for each table
  * combine every row we have so far with every row of that table, keeping the pairs where ON is true.
  */
-function joinTables(s: SelectCore, sources: Context['sources'], contextFor: (row: Row) => Context): Row[] {
+function joinTables(s: SelectCore, sources: Context['sources'], contextFor: (row: Row) => Context, trace?: Trace): Row[] {
   let rows: Row[] = [{}];
   s.from.forEach((join, i) => {
     const { alias, table } = sources[i];
@@ -119,6 +134,8 @@ function joinTables(s: SelectCore, sources: Context['sources'], contextFor: (row
       for (const right of table.rows) if (!matchedRight.has(right)) result.push(qualify(alias, right));
     }
     rows = result;
+    const stage = i === 0 ? 'FROM' : join.kind.toUpperCase() + ' JOIN';
+    trace?.push({ stage, detail: table.schema.name, count: rows.length });
   });
   return rows;
 }
@@ -139,7 +156,7 @@ function isGrouped(s: SelectCore): boolean {
 }
 
 /** GROUP BY: put rows with the same GROUP BY values in the same bucket. HAVING then drops whole buckets. */
-function groupRows(rows: Row[], s: SelectCore, contextFor: (row: Row, group: Row[] | null) => Context): Context[] {
+function groupRows(rows: Row[], s: SelectCore, contextFor: (row: Row, group: Row[] | null) => Context, trace?: Trace): Context[] {
   for (const item of s.columns) {
     if (item.kind === 'star') throw new SqlError('ORA-00979: not a GROUP BY expression (SELECT * cannot be grouped)');
     checkGrouped(item.expr, s.groupBy);
@@ -157,9 +174,12 @@ function groupRows(rows: Row[], s: SelectCore, contextFor: (row: Row, group: Row
   if (s.groupBy.length === 0 && groups.size === 0) groups.set('', []);
 
   const contexts = [...groups.values()].map((group) => contextFor(group[0] ?? {}, group));
+  trace?.push({ stage: s.groupBy.length ? 'GROUP BY' : 'AGGREGATE', detail: 'Form groups', count: groups.size });
   const having = s.having;
   if (!having) return contexts;
-  return contexts.filter((c) => truth(evaluate(having, c)) === true);
+  const kept = contexts.filter((c) => truth(evaluate(having, c)) === true);
+  trace?.push({ stage: 'HAVING', detail: 'Keep matching groups', count: kept.length });
+  return kept;
 }
 
 /** SELECT list: the column headers, and for each column a function that computes its value. */

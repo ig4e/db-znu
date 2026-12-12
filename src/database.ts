@@ -17,18 +17,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ColumnDef, CreateTableStmt, DeleteStmt, Expr, ForeignKey, InsertStmt, Statement, UpdateStmt, Value } from './ast.ts';
 import { SqlError } from './errors.ts';
-import { evaluate, qualify, runSelect, type Catalog, type Context, type Row, type Table } from './executor.ts';
-import { parseExpression, parseScript } from './parser.ts';
+import { evaluate, qualify, runSelect, type Trace, type Catalog, type Context, type Row, type Table } from './executor.ts';
+import { parseExpression, parseScript, sqlName } from './parser.ts';
 import { convertForColumn, truth, typeKind } from './values.ts';
 
 /** The result of one statement. Queries fill columns/rows; other statements only a message. */
-export interface Result {
+interface Result {
   sql: string;
   columns: string[];
   rows: Value[][];
   message: string;
   error?: string;
   timeMs: number;
+  trace?: Trace;
 }
 
 /** What a single statement returns before timing and error handling are added. */
@@ -69,7 +70,7 @@ export class Database implements Catalog {
   }
 
   /** Run a script of one or more statements. An error stops only its own statement; the rest still run. */
-  execute(sql: string): Result[] {
+  execute(sql: string, trace = false): Result[] {
     sql = sql.replace(/\r\n?/g, '\n'); // Windows line endings -> \n
     let statements: { stmt: Statement; text: string }[];
     try {
@@ -77,44 +78,45 @@ export class Database implements Catalog {
     } catch (e) {
       return [{ sql, columns: [], rows: [], message: '', error: errorText(e), timeMs: 0 }];
     }
-    return statements.map(({ stmt, text }) => this.executeOne(stmt, text));
+    return statements.map(({ stmt, text }) => this.executeOne(stmt, text, trace ? [] : undefined));
   }
 
-  private executeOne(stmt: Statement, sql: string): Result {
+  private executeOne(stmt: Statement, sql: string, trace?: Trace): Result {
     const started = performance.now();
     const result: Result = { sql, columns: [], rows: [], message: '', timeMs: 0 };
+    if (trace) result.trace = trace;
     const isDDL = DDL.has(stmt.kind), isDML = DML.has(stmt.kind);
 
     if (isDDL) this.commit(); // Oracle commits pending work before any DDL ...
     const before = isDDL || isDML ? this.snapshot() : null; // ... and keeps a copy to undo this statement if it fails
     try {
-      const out = this.run(stmt);
+      const out = this.run(stmt, trace);
       result.message = out.message;
       result.columns = out.columns ?? [];
       result.rows = out.rows ?? [];
       if (isDDL) this.commit(); // ... and commits again after it
       if (isDML) this.pending = true;
+      if (stmt.kind !== 'select') {
+        const stage = stmt.kind.replace(/[A-Z]/g, ' $&').toUpperCase();
+        trace?.push({ stage, detail: out.message });
+        if (isDML) trace?.push({ stage: 'PENDING', detail: 'Waiting for COMMIT or ROLLBACK' });
+        if (isDDL) trace?.push({ stage: 'COMMIT', detail: 'Schema changes saved automatically' });
+      }
     } catch (e) {
       if (before) this.restore(before); // statement-level rollback: undo the half-done statement
       result.error = errorText(e);
+      if (before) trace?.push({ stage: 'ROLLBACK', detail: 'Undid this statement' });
     }
     result.timeMs = performance.now() - started;
     return result;
-  }
-
-  /** For tests and scripts: run SQL and return the last result's rows as objects. Throws on error. */
-  query(sql: string): Record<string, Value>[] {
-    const results = this.execute(sql);
-    const failed = results.find((r) => r.error);
-    if (failed) throw new SqlError(failed.error);
-    const last = results.at(-1)!;
-    return last.rows.map((row) => Object.fromEntries(last.columns.map((column, i) => [column, row[i]])));
   }
 
   /** Summary of the tables for the web UI's sidebar. */
   schema() {
     return [...this.tables.values()].map((t) => ({
       name: t.schema.name,
+      sql: createTableSql(t.schema),
+      selectSql: `SELECT * FROM ${sqlName(t.schema.name)};`,
       rows: t.rows.length,
       columns: t.schema.columns.map((c) => ({
         name: c.name,
@@ -134,7 +136,7 @@ export class Database implements Catalog {
     const tables = JSON.parse(snapshot) as Table[];
     this.tables = new Map(tables.map((t) => [lc(t.schema.name), t]));
   }
-  commit(): void {
+  private commit(): void {
     this.committed = this.snapshot();
     this.savepoints.clear();
     this.pending = false;
@@ -162,10 +164,10 @@ export class Database implements Catalog {
   }
 
   // ───────────────────────── one statement ─────────────────────────
-  private run(stmt: Statement): Output {
+  private run(stmt: Statement, trace?: Trace): Output {
     switch (stmt.kind) {
       case 'select': {
-        const { columns, rows } = runSelect(stmt, this);
+        const { columns, rows } = runSelect(stmt, this, null, trace);
         return { columns, rows, message: `${plural(rows.length, 'row')} selected.` };
       }
       case 'createTable': return this.createTable(stmt);
@@ -537,6 +539,36 @@ function plural(n: number, word: string): string {
 function typeText(c: ColumnDef): string {
   if (c.size === null) return c.type;
   return c.scale !== null ? `${c.type}(${c.size},${c.scale})` : `${c.type}(${c.size})`;
+}
+
+/** Rebuild the definition from the live catalog, including changes made by CASCADE CONSTRAINTS. */
+function createTableSql(table: CreateTableStmt): string {
+  const definitions = table.columns.map(c => {
+    let sql = `${sqlName(c.name)} ${typeText(c)}`;
+    if (c.identity) {
+      const { always, start, step } = c.identity;
+      sql += ` GENERATED ${always ? 'ALWAYS' : 'BY DEFAULT'} AS IDENTITY (START WITH ${start} INCREMENT BY ${step})`;
+    }
+    if (c.default !== null) sql += ` DEFAULT ${c.default}`;
+    if (c.notNullName) sql += ` CONSTRAINT ${sqlName(c.notNullName)}`;
+    if (c.notNull && (!c.identity || c.notNullName)) sql += ' NOT NULL';
+    return sql;
+  });
+  const names = (columns: string[]) => '(' + columns.map(sqlName).join(', ') + ')';
+  for (const key of table.constraints) {
+    let sql = `CONSTRAINT ${sqlName(key.name)} `;
+    switch (key.kind) {
+      case 'primaryKey': sql += 'PRIMARY KEY ' + names(key.columns); break;
+      case 'unique': sql += 'UNIQUE ' + names(key.columns); break;
+      case 'check': sql += `CHECK (${key.check})`; break;
+      case 'foreignKey':
+        sql += `FOREIGN KEY ${names(key.columns)} REFERENCES ${sqlName(key.table)} ${names(key.refColumns)}`;
+        if (key.onDelete !== 'NO ACTION') sql += ' ON DELETE ' + key.onDelete;
+        break;
+    }
+    definitions.push(sql);
+  }
+  return `CREATE TABLE ${sqlName(table.name)} (\n  ${definitions.join(',\n  ')}\n);`;
 }
 
 /** Does this list of column names contain this name (ignoring case)? */

@@ -4,253 +4,78 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MiniDB Studio</title>
-<style>
-:root {
-  --bg: #f6f7f9; --panel: #ffffff; --line: #e3e6eb; --text: #1b1f24; --muted: #667085;
-  --accent: #0b74d6; --accent-soft: #e6f1fc; --ok: #138a4b; --err: #c4302b; --err-soft: #fdecec;
-  --kw: #7c3aed; --str: #b45309; --num: #0e7490; --cmt: #8b94a3; --fn: #0b74d6;
-  --mono: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1216; --panel: #171b21; --line: #2a3038; --text: #e6e9ee; --muted: #8d96a3;
-    --accent: #4ea3f5; --accent-soft: #15283c; --ok: #3ccf7f; --err: #ff6b63; --err-soft: #3a1a1a;
-    --kw: #b794f6; --str: #f0b35a; --num: #4dd0e1; --cmt: #6b7480; --fn: #6cb6ff;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.logo { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; }
-header h1 { font-size: 17px; margin: 0; }
-header p { margin: 0; color: var(--muted); font-size: 12.5px; }
-.pipeline { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
-.pipeline span { padding: 3px 9px; border: 1px solid var(--line); border-radius: 20px; background: var(--bg); }
-.pipeline span.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-main { display: grid; grid-template-columns: 290px 1fr; height: calc(100vh - 59px); }
-aside { border-right: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 14px; }
-aside h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 4px 0 8px; }
-.table { margin-bottom: 6px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.table > button { all: unset; cursor: pointer; display: flex; justify-content: space-between; width: 100%; box-sizing: border-box; padding: 7px 10px; font-weight: 600; font-family: var(--mono); font-size: 13px; }
-.table > button:hover { background: var(--accent-soft); }
-.table small { color: var(--muted); font-weight: 400; }
-.cols { padding: 2px 10px 8px; font-family: var(--mono); font-size: 12px; }
-.col { display: flex; gap: 6px; align-items: center; padding: 1px 0; }
-.col .type { color: var(--muted); margin-left: auto; }
-.badge { font-size: 10px; padding: 0 5px; border-radius: 4px; font-family: system-ui; font-weight: 600; }
-.pk { background: #fde68a; color: #78350f; } .fk { background: var(--accent-soft); color: var(--accent); }
-#search { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); margin: 6px 0 8px; }
-.group { font-size: 12px; font-weight: 600; color: var(--muted); margin: 10px 0 4px; }
-.example { all: unset; display: block; cursor: pointer; padding: 5px 8px; border-radius: 6px; font-size: 12.5px; }
-.example:hover { background: var(--accent-soft); color: var(--accent); }
-section.work { display: flex; flex-direction: column; overflow: hidden; }
-.editor-wrap { padding: 14px 18px 0; }
-.editor { position: relative; height: 190px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
-.editor textarea, .editor pre { position: absolute; inset: 0; margin: 0; padding: 12px 14px; font: 13.5px/1.55 var(--mono); white-space: pre-wrap; word-wrap: break-word; tab-size: 2; border: 0; overflow: auto; }
-.editor textarea { color: transparent; background: transparent; caret-color: var(--text); resize: none; outline: none; z-index: 1; }
-.editor pre { pointer-events: none; color: var(--text); }
-.editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.t-kw { color: var(--kw); font-weight: 600; } .t-str { color: var(--str); } .t-num { color: var(--num); } .t-cmt { color: var(--cmt); font-style: italic; } .t-fn { color: var(--fn); }
-.toolbar { display: flex; gap: 8px; align-items: center; padding: 10px 0; flex-wrap: wrap; }
-.btn { border: 1px solid var(--line); background: var(--panel); color: var(--text); padding: 7px 14px; border-radius: 7px; cursor: pointer; font: inherit; font-weight: 500; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:hover { filter: brightness(1.06); }
-.hint { color: var(--muted); font-size: 12px; margin-left: auto; }
-.pending { display: none; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 7px; background: #fef3c7; color: #92400e; font-size: 12.5px; font-weight: 500; }
-.pending.on { display: flex; }
-.pending button { all: unset; cursor: pointer; padding: 2px 8px; border-radius: 5px; background: #fff; border: 1px solid #f59e0b; font-weight: 600; }
-@media (prefers-color-scheme: dark) { .pending { background: #3b2f0b; color: #fcd34d; } .pending button { background: transparent; } }
-.tabs { display: flex; gap: 2px; padding: 0 18px; border-bottom: 1px solid var(--line); }
-.tab { all: unset; cursor: pointer; padding: 8px 14px; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 500; }
-.tab.on { color: var(--accent); border-color: var(--accent); }
-#out { flex: 1; overflow: auto; padding: 14px 18px 40px; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
-.card .sql { font: 12px/1.5 var(--mono); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: pre-wrap; color: var(--muted); max-height: 90px; overflow: auto; }
-.card .msg { padding: 8px 12px; font-size: 13px; display: flex; justify-content: space-between; gap: 10px; }
-.card .msg.ok { color: var(--ok); } .card .msg.err { color: var(--err); background: var(--err-soft); }
-.card .msg time { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.grid { overflow: auto; max-height: 420px; }
-table.res { border-collapse: collapse; width: 100%; font: 12.5px var(--mono); }
-.res th { position: sticky; top: 0; background: var(--bg); text-align: left; padding: 6px 12px; border-bottom: 1px solid var(--line); font-weight: 600; }
-.res td { padding: 5px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.res td.n { text-align: right; } .res td.null { color: var(--muted); font-style: italic; }
-.res tr:hover td { background: var(--accent-soft); }
-.tokens { display: flex; flex-wrap: wrap; gap: 5px; padding: 12px; }
-.tok { font: 12px var(--mono); padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line); }
-.tok b { font: 9.5px system-ui; color: var(--muted); margin-left: 5px; text-transform: uppercase; }
-.ast { font: 12px/1.55 var(--mono); padding: 12px; margin: 0; overflow: auto; max-height: 520px; }
-.empty { color: var(--muted); text-align: center; padding: 50px 10px; }
-@media (max-width: 800px) {
-  main { grid-template-columns: 1fr; height: auto; }
-  aside { border-right: 0; border-bottom: 1px solid var(--line); max-height: 320px; }
-  section.work { min-height: 70vh; }
-  .pipeline { display: none; }
-  .editor-wrap, .tabs, #out { padding-left: 16px; padding-right: 16px; }
-}
-</style>
+<link rel="stylesheet" href="/studio.css">
+<script defer src="/studio.js"></script>
 </head>
-<body>
-<header>
-  <div class="logo">DB</div>
-  <div><h1>MiniDB Studio</h1><p>An Oracle-style relational SQL engine written from scratch in TypeScript, with no database library inside.</p></div>
-  <div class="pipeline" id="pipeline"><span>SQL text</span>→<span>Lexer</span>→<span>Parser</span>→<span>AST</span>→<span>Executor</span>→<span>Storage</span></div>
+<body class="grid h-dvh grid-rows-[54px_minmax(0,1fr)] bg-white text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
+<header class="flex items-center gap-2.5 border-b px-4 max-sm:px-2">
+  <button id="toggle" aria-label="Toggle sidebar" aria-controls="sidebar" data-icon="panel"></button>
+  <div class="logo grid size-7 place-items-center rounded-lg bg-neutral-900 text-white dark:bg-white dark:text-black" data-icon="database"></div>
+  <h1 class="text-base font-bold tracking-tight">MiniDB <span class="font-normal text-neutral-500 dark:text-neutral-400">Studio</span></h1>
 </header>
-<main>
-  <aside>
-    <h2>Schema</h2>
-    <div id="schema"></div>
-    <h2 style="margin-top:18px">Assignment queries</h2>
-    <input id="search" placeholder="Filter… e.g. Q30, JOIN, age">
-    <div id="examples"></div>
+<main class="relative flex min-h-0">
+  <aside id="sidebar" class="flex shrink-0 flex-col gap-3 border-r bg-neutral-50 p-3 dark:bg-neutral-900">
+    <div class="grid shrink-0 grid-cols-2 rounded-lg bg-neutral-200/70 p-1 dark:bg-neutral-800" aria-label="Explorer">
+      <button data-side="queries" data-icon="library" aria-pressed="true">Queries</button>
+      <button data-side="tables" data-icon="database" aria-pressed="false">Schema</button>
+    </div>
+    <section id="queries" class="flex min-h-0 flex-col gap-3">
+      <label data-icon="search" class="flex shrink-0 items-center gap-2 rounded-lg border bg-white px-2.5 py-2 text-neutral-500 focus-within:border-neutral-500 dark:bg-neutral-950">
+        <input type="search" id="search" class="w-full text-[13px] text-neutral-900 outline-none placeholder:text-neutral-600 placeholder:opacity-100 dark:text-neutral-100 dark:placeholder:text-neutral-400" placeholder="Search questions or SQL" aria-label="Search queries">
+      </label>
+      <div id="examples" class="overflow-auto"></div>
+    </section>
+    <section id="tables" class="min-h-0 overflow-auto" hidden>
+      <h2 class="flex items-center justify-between px-2 py-2">Tables <span id="tableCount" class="badge"></span></h2>
+      <div id="schema"></div>
+    </section>
   </aside>
-  <section class="work">
-    <div class="editor-wrap">
-      <div class="editor"><pre id="hl" aria-hidden="true"></pre><textarea id="sql" spellcheck="false" aria-label="SQL editor">SELECT c.CatName, COUNT(b.BookId) AS Books, ROUND(AVG(b.Price), 2) AS AvgPrice
-FROM CATEGORY c LEFT JOIN BOOK b ON c.CatId = b.CatId
+  <section class="work grid flex-1 gap-3 bg-neutral-100/60 p-4 max-sm:gap-2 max-sm:p-2 dark:bg-neutral-950">
+    <div class="panel editing">
+      <div class="toolbar flex h-13 shrink-0 items-center gap-1 border-b px-4 max-sm:px-2">
+        <h2 class="mr-auto flex items-center gap-2" data-icon="code">SQL editor</h2>
+        <button id="clear" data-icon="trash" title="Clear editor" aria-label="Clear editor"></button>
+        <button id="expand" data-icon="expand" title="Expand editor" aria-label="Expand editor" aria-pressed="false"></button>
+        <button id="run" class="ml-1 bg-neutral-900 px-3 text-white hover:bg-neutral-700 dark:bg-white dark:text-black dark:hover:bg-neutral-200" data-icon="play">Run <kbd>Ctrl ↵</kbd></button>
+      </div>
+      <div class="editor relative min-h-0 flex-1">
+        <pre id="lines" aria-hidden="true"></pre>
+        <pre id="hl" aria-hidden="true"></pre>
+        <textarea id="sql" spellcheck="false" aria-label="SQL editor" placeholder="Write SQL here…">SELECT c.CatName, COUNT(b.BookId) AS Books,
+       ROUND(AVG(b.Price), 2) AS AvgPrice
+FROM CATEGORY c
+LEFT JOIN BOOK b ON c.CatId = b.CatId
 GROUP BY c.CatName
 ORDER BY Books DESC
-FETCH FIRST 5 ROWS ONLY;</textarea></div>
-      <div class="toolbar">
-        <button class="btn primary" id="run">▶ Run</button>
-        <button class="btn" id="explain">Show tokens &amp; AST</button>
-        <button class="btn" id="clear">Clear</button>
-        <span class="pending" id="pending">● Uncommitted changes <button data-sql="COMMIT;">COMMIT</button><button data-sql="ROLLBACK;">ROLLBACK</button></span>
-        <span class="hint">Ctrl + Enter to run · several statements separated by ;</span>
+FETCH FIRST 5 ROWS ONLY;</textarea>
+      </div>
+      <div id="pending" hidden>Uncommitted changes
+        <button data-sql="COMMIT;">COMMIT</button><button data-sql="ROLLBACK;">ROLLBACK</button>
       </div>
     </div>
-    <div class="tabs"><button class="tab on" data-tab="results">Results</button><button class="tab" data-tab="engine">Lexer &amp; Parser</button></div>
-    <div id="out"><div class="empty">Run a query, or pick one of the assignment queries on the left.</div></div>
+    <div class="panel output">
+      <nav aria-label="Query views">
+        <button data-tab="results" data-icon="table">Results</button>
+        <button data-tab="lexer" data-icon="tokens">Lexer</button>
+        <button data-tab="parser" data-icon="tree">Parser</button>
+        <button data-tab="executor" data-icon="steps">Executor</button>
+        <div id="status" role="status"></div>
+      </nav>
+      <div class="flex-1 overflow-auto wrap-anywhere" id="out"></div>
+    </div>
   </section>
 </main>
-<script>
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const api = (url, body) => fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: body }) } : {}).then((r) => r.json());
-
-// ── syntax highlighting (same token rules as the engine's lexer) ──
-const KW = new Set(('SELECT FROM WHERE GROUP BY HAVING ORDER ASC DESC NULLS FIRST LAST FETCH NEXT ROWS ROW ONLY JOIN INNER LEFT RIGHT FULL OUTER CROSS ON AND OR NOT AS IN IS NULL ' +
-  'LIKE BETWEEN DISTINCT CASE WHEN THEN ELSE END EXISTS UNION ALL INTERSECT MINUS INSERT INTO VALUES UPDATE SET DELETE CREATE TABLE SEQUENCE DROP TRUNCATE IF ' +
-  'CASCADE CONSTRAINTS PRIMARY FOREIGN KEY REFERENCES UNIQUE CHECK DEFAULT CONSTRAINT GENERATED ALWAYS IDENTITY START WITH INCREMENT COMMIT ROLLBACK SAVEPOINT TO ' +
-  'DESC DESCRIBE NUMBER VARCHAR2 CHAR DATE INTEGER SYSDATE ROWNUM DUAL NEXTVAL CURRVAL').split(' '));
-function highlight(sql) {
-  return sql.replace(/(--[^\n]*|\/\*[\s\S]*?\*\/)|('(?:[^']|'')*'?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][A-Za-z0-9_]*)(\s*\()?|([\s\S])/g, (m, cmt, str, num, word, paren, other) => {
-    if (cmt) return `<span class="t-cmt">${esc(cmt)}</span>`;
-    if (str) return `<span class="t-str">${esc(str)}</span>`;
-    if (num) return `<span class="t-num">${num}</span>`;
-    if (word) {
-      const u = word.toUpperCase();
-      if (KW.has(u)) return `<span class="t-kw">${word}</span>${paren ?? ''}`;
-      if (paren) return `<span class="t-fn">${word}</span>${paren}`;
-      return word;
-    }
-    return esc(other);
-  }) + '\n';
-}
-const ta = $('sql'), hl = $('hl');
-const sync = () => { hl.innerHTML = highlight(ta.value); hl.scrollTop = ta.scrollTop; };
-ta.addEventListener('input', sync);
-ta.addEventListener('scroll', () => (hl.scrollTop = ta.scrollTop));
-ta.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); }
-  if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); }
-});
-const setSql = (sql) => { ta.value = sql; sync(); ta.focus(); };
-
-// ── pipeline animation: lights up each engine stage ──
-async function animate() {
-  const steps = [...$('pipeline').querySelectorAll('span')];
-  for (const s of steps) { s.classList.add('on'); await new Promise((r) => setTimeout(r, 55)); }
-  setTimeout(() => steps.forEach((s) => s.classList.remove('on')), 500);
-}
-
-// ── tabs ──
-let tab = 'results', lastResults = null;
-document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
-  tab = b.dataset.tab;
-  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
-  tab === 'engine' ? explain() : renderResults(lastResults);
-}));
-
-// ── results ──
-function cell(v) {
-  if (v === null) return '<td class="null">NULL</td>';
-  if (typeof v === 'boolean') return `<td>${v ? 'TRUE' : 'FALSE'}</td>`;
-  if (typeof v === 'number') return `<td class="n">${Number.isInteger(v) ? v : Math.round(v * 100) / 100}</td>`;
-  return `<td>${esc(v)}</td>`;
-}
-function renderResults(results) {
-  if (!results) return ($('out').innerHTML = '<div class="empty">Run a query, or pick one of the assignment queries on the left.</div>');
-  $('out').innerHTML = results.map((r) => {
-    const time = `<time>${r.timeMs.toFixed(2)} ms</time>`;
-    let body = '';
-    if (r.error) body = `<div class="msg err"><span>✗ ${esc(r.error)}</span>${time}</div>`;
-    else {
-      if (r.columns.length) body += `<div class="grid"><table class="res"><thead><tr>${r.columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${r.rows.map((row) => `<tr>${row.map(cell).join('')}</tr>`).join('')}</tbody></table></div>`;
-      body += `<div class="msg ok"><span>✓ ${esc(r.message)}</span>${time}</div>`;
-    }
-    return `<div class="card"><div class="sql">${highlight(r.sql)}</div>${body}</div>`;
-  }).join('');
-}
-function setPending(on) { $('pending').classList.toggle('on', on); }
-$('pending').querySelectorAll('button').forEach((b) => b.addEventListener('click', async () => {
-  const r = await api('/api/query', b.dataset.sql);
-  lastResults = [...r.results, ...(lastResults ?? [])];
-  setPending(r.pending);
-  renderResults(lastResults);
-}));
-async function run() {
-  animate();
-  const r = await api('/api/query', ta.value);
-  lastResults = r.results;
-  setPending(r.pending);
-  if (tab !== 'results') document.querySelector('[data-tab=results]').click();
-  else renderResults(lastResults);
-  loadSchema();
-}
-
-// ── under the hood: tokens + AST ──
-async function explain() {
-  if (tab !== 'engine') return document.querySelector('[data-tab=engine]').click();
-  const r = await api('/api/explain', ta.value);
-  if (r.error) return ($('out').innerHTML = `<div class="card"><div class="msg err">✗ ${esc(r.error)}</div></div>`);
-  const colors = { word: 'var(--text)', number: 'var(--num)', string: 'var(--str)', symbol: 'var(--kw)' };
-  $('out').innerHTML = `
-    <div class="card"><div class="msg"><b>1 · Lexer</b><span style="color:var(--muted)">${r.tokens.length} tokens</span></div>
-      <div class="tokens">${r.tokens.map((t) => `<span class="tok" style="color:${colors[t.kind]}">${esc(t.text)}<b>${t.kind}</b></span>`).join('')}</div></div>
-    <div class="card"><div class="msg"><b>2 · Parser → Abstract Syntax Tree</b><span style="color:var(--muted)">the executor walks this tree</span></div>
-      <pre class="ast">${esc(JSON.stringify(r.ast.length === 1 ? r.ast[0] : r.ast, null, 2))}</pre></div>`;
-}
-
-// ── sidebar ──
-async function loadSchema() {
-  const { tables, pending } = await api('/api/schema');
-  setPending(pending);
-  $('schema').innerHTML = tables.map((t) => `
-    <div class="table"><button data-t="${esc(t.name)}">${esc(t.name)} <small>${t.rows} rows</small></button>
-      <div class="cols">${t.columns.map((c) => `<div class="col">${esc(c.name)}${c.pk ? '<span class="badge pk">PK</span>' : ''}${c.fk ? `<span class="badge fk">FK→${esc(c.fk)}</span>` : ''}<span class="type">${esc(c.type)}</span></div>`).join('')}</div></div>`).join('')
-    || '<div class="empty" style="padding:10px">No tables yet</div>';
-  $('schema').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { setSql(`SELECT * FROM ${b.dataset.t};`); run(); }));
-}
-let allExamples = [];
-function renderExamples() {
-  const q = $('search').value.toLowerCase();
-  let html = '', group = '';
-  allExamples.forEach((ex, i) => {
-    if (q && !(ex.title + ' ' + ex.sql).toLowerCase().includes(q)) return;
-    if (ex.group !== group) html += `<div class="group">${esc((group = ex.group))}</div>`;
-    html += `<button class="example" data-i="${i}">${esc(ex.title)}</button>`;
-  });
-  $('examples').innerHTML = html;
-  $('examples').querySelectorAll('.example').forEach((b) => b.addEventListener('click', () => { setSql(allExamples[b.dataset.i].sql); run(); }));
-}
-$('search').addEventListener('input', renderExamples);
-$('run').addEventListener('click', run);
-$('explain').addEventListener('click', explain);
-$('clear').addEventListener('click', () => { setSql(''); lastResults = null; renderResults(null); });
-
-sync();
-loadSchema();
-api('/api/examples').then((x) => { allExamples = x; renderExamples(); });
-</script>
+<dialog id="tableDialog" aria-labelledby="tableTitle">
+  <div class="flex items-center gap-2 border-b px-4 py-3">
+    <span data-icon="table"></span>
+    <h2 id="tableTitle" class="wrap-anywhere"></h2>
+    <button id="closeDialog" class="ml-auto shrink-0" data-icon="close" autofocus aria-label="Close table definition"></button>
+  </div>
+  <pre id="tableSql" class="sql overflow-auto wrap-anywhere"></pre>
+  <div class="flex justify-end gap-2 border-t px-4 py-3">
+    <button id="copySql" class="border" data-icon="copy">Copy SQL</button>
+    <button id="viewRows" class="bg-neutral-900 text-white hover:bg-neutral-700 dark:bg-white dark:text-black dark:hover:bg-neutral-200">View rows</button>
+  </div>
+</dialog>
 </body>
 </html>

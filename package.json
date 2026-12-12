@@ -1,21 +1,23 @@
 {
   "name": "minidb",
   "version": "1.0.0",
-  "description": "A SQL database engine written from scratch in TypeScript (no runtime dependencies)",
+  "description": "MiniDB Studio, a web playground for an Oracle-style SQL engine written in TypeScript",
   "type": "module",
   "private": true,
   "engines": {
     "node": ">=23.6"
   },
   "scripts": {
-    "start": "node src/cli.ts",
-    "demo": "node src/cli.ts sql/1-schema-and-data.sql sql/2-queries.sql sql/3-oracle-features.sql",
+    "start": "node src/server.ts",
     "web": "node src/server.ts",
     "test": "node --test test/*.test.ts",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "css": "tailwindcss -i ./web/styles.css -o ./web/studio.css --minify"
   },
   "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
     "@types/node": "^26.6.11",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2"
   }
 }
