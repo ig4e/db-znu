@@ -111,7 +111,7 @@ export class Database implements Catalog {
     return result;
   }
 
-  /** Summary of the tables for the web UI's sidebar. */
+  /** Current table definitions, row counts and column metadata. */
   schema() {
     return [...this.tables.values()].map((t) => ({
       name: t.schema.name,

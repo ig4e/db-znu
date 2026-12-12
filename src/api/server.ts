@@ -1,5 +1,5 @@
 /**
- * Web studio: node src/server.ts  ->  http://localhost:3000
+ * MiniDB Studio runs at http://localhost:3000 with npm start.
  * Uses only Node's built-in http module. The page talks to this tiny JSON API:
  *   POST /api/query   {sql}  -> results of every statement + whether uncommitted changes exist
  *   POST /api/explain {sql}  -> tokens + AST (shows how the engine understood the query)
@@ -8,9 +8,9 @@
  */
 import fs from 'node:fs';
 import http from 'node:http';
-import { Database } from './database.ts';
-import { tokenize } from './lexer.ts';
-import { parseScript } from './parser.ts';
+import { Database } from '../engine/database.ts';
+import { tokenize } from '../engine/lexer.ts';
+import { parseScript } from '../engine/parser.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const db = new Database(process.env.DB_FILE ?? 'data/bookstore.json');

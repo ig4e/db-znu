@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { Database } from '../src/database.ts';
+import { Database } from '../src/engine/database.ts';
 
 // Check the whole script and expose the final rows by column name for assertions.
 function query(db: Database, sql: string) {

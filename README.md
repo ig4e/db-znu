@@ -2,6 +2,8 @@
 
 A web SQL editor backed by an Oracle-style database engine written in TypeScript. The engine runs locally and uses no database library.
 
+The [walkthrough](WALKTHROUGH.md) follows one query through the lexer, parser, executor and database.
+
 ## Run
 
 With Node.js 23.6 or newer, run `npm start` and open [localhost:3000](http://localhost:3000). The compiled CSS is included. No install or build is needed to use Studio.
@@ -13,6 +15,17 @@ With Node.js 23.6 or newer, run `npm start` and open [localhost:3000](http://loc
 - Press **Ctrl+Enter** or **Cmd+Enter** to run the editor. **Lexer** shows tokens, **Parser** shows the syntax tree or JSON, and **Executor** shows the steps and row counts from the last run.
 
 Studio loads the bookstore on first use. Changes stay pending until `COMMIT` or `ROLLBACK`. Schema changes commit automatically. Committed data lives in `data/bookstore.json`.
+
+## Project layout
+
+```text
+src/
+├── api/       HTTP server and Studio endpoints
+└── engine/    SQL parsing, execution, constraints and storage
+web/           Browser interface and Tailwind styles
+sql/           Bookstore schema, sample data and queries
+test/          Engine tests
+```
 
 ## Development
 

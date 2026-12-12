@@ -8,8 +8,8 @@
     "node": ">=23.6"
   },
   "scripts": {
-    "start": "node src/server.ts",
-    "web": "node src/server.ts",
+    "start": "node src/api/server.ts",
+    "web": "node src/api/server.ts",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc",
     "css": "tailwindcss -i ./web/styles.css -o ./web/studio.css --minify"
