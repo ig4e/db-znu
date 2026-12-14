@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How a query runs · MiniDB Studio</title>
+    <link rel="stylesheet" href="/studio.css" />
+    <style>
+      body {
+        max-width: 56rem;
+        margin: auto;
+        padding: 0 5vw;
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+        background: Canvas;
+        color: CanvasText;
+      }
+      header,
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 1.2rem 0;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      main {
+        margin: auto 0;
+        padding: 2rem 0;
+      }
+      h1 {
+        font-size: clamp(2rem, 5vw, 3.4rem);
+        font-weight: 650;
+        letter-spacing: -0.045em;
+        line-height: 1.1;
+      }
+      p {
+        font-size: clamp(1.08rem, 2vw, 1.35rem);
+        margin: 1rem 0 1.7rem;
+        max-width: 58ch;
+        line-height: 1.5;
+      }
+      figcaption,
+      header span,
+      output {
+        font: 0.84rem var(--mono);
+        color: light-dark(#555, #bbb);
+      }
+      pre {
+        background: light-dark(#f5f5f5, #202020);
+        margin-top: 0.6rem;
+        padding: 1.2em;
+        border-radius: 0.6rem;
+        font-size: clamp(0.9rem, 1.7vw, 1.1rem);
+        line-height: 1.6;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      button {
+        border: 1px solid;
+        padding: 0.5rem 0.9rem;
+        font-size: 0.95rem;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.35;
+      }
+      table {
+        margin-top: 1rem;
+        width: 100%;
+        font-size: 1rem;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 0.35rem 0.6rem;
+        border-bottom: 1px solid light-dark(#ddd, #333);
+      }
+      th:last-child,
+      td:last-child {
+        text-align: right;
+      }
+      @media (max-width: 480px) {
+        header span {
+          display: none;
+        }
+        nav button {
+          padding: 0.4rem 0.6rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="/">← MiniDB Studio</a><span>How a query runs</span>
+    </header>
+    <main aria-live="polite">
+      <section hidden>
+        <h1>The query</h1>
+        <p>Which categories have at least two books priced above 100?</p>
+        <figure>
+          <figcaption>Bookstore · SQL</figcaption>
+          <pre><code>SELECT c.CatName, COUNT(*) AS Books
+FROM BOOK b
+JOIN CATEGORY c ON b.CatId = c.CatId
+WHERE b.Price &gt; 100
+GROUP BY c.CatName
+HAVING COUNT(*) &gt;= 2
+ORDER BY Books DESC;</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Run</h1>
+        <p>
+          Studio sends the SQL to the server. The database runs it with tracing
+          enabled.
+        </p>
+        <figure>
+          <figcaption>server.ts · 84</figcaption>
+          <pre><code>const { sql = &quot;&quot; } = await readJson(req);
+const results = db.execute(sql, true);</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Lexer</h1>
+        <p>
+          The lexer reads one match at a time. It skips spaces and saves the
+          tokens in an array.
+        </p>
+        <figure>
+          <figcaption>lexer.ts · 43</figcaption>
+          <pre><code>const text = match[0];
+cursor += text.length;
+if (rule.kind !== &quot;skip&quot;)
+  tokens.push(tokenFromMatch(rule.kind, text, start));</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Parser</h1>
+        <p>
+          The parser expects FROM, reads the tables, then checks for a WHERE
+          clause.
+        </p>
+        <figure>
+          <figcaption>parser.ts · 339</figcaption>
+          <pre><code>this.expectWord(&quot;FROM&quot;);
+core.from = this.readSources();
+
+core.where = this.readWhere();</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Abstract syntax tree</h1>
+        <p>
+          The parser stores b.Price &gt; 100 as a tree. The left side is a
+          column, the right side is 100, and the operator is &gt;.
+        </p>
+        <figure>
+          <figcaption>expression-parser.ts · 158</figcaption>
+          <pre><code>return { type: &quot;binary&quot;, op: operator, left, right };</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Join the tables</h1>
+        <p>
+          The executor tries each book with each category. Matching category IDs
+          give us 14 rows.
+        </p>
+        <figure>
+          <figcaption>executor.ts · 175</figcaption>
+          <pre><code>for (const right of table.rows) {
+  const combined = { ...left, ...qualify(alias, right) };
+  if (join.on &amp;&amp; truth(evaluate(join.on, contextFor(combined))) !== true)
+    continue;
+  result.push(combined);</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Evaluate the price</h1>
+        <p>
+          The evaluator reads both sides of the comparison for each book. A
+          price of 150 passes. A price of 100 fails.
+        </p>
+        <figure>
+          <figcaption>evaluator.ts · 24</figcaption>
+          <pre><code>const leftValue = evaluate(expression.left, context);
+const rightValue = evaluate(expression.right, context);
+return binary(expression.op, leftValue, rightValue);</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Filter rows</h1>
+        <p>
+          WHERE keeps a row only when the condition is true. Eleven of the 14
+          books pass.
+        </p>
+        <figure>
+          <figcaption>executor.ts · 207</figcaption>
+          <pre><code>if (where) {
+  const result = evaluate(where, contextFor(row));
+  if (truth(result) !== true) continue;
+}
+kept.push(row);</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Group by category</h1>
+        <p>
+          A Map holds one list of books per category. The 11 books form six
+          groups.
+        </p>
+        <figure>
+          <figcaption>executor.ts · 249</figcaption>
+          <pre><code>const key = JSON.stringify(keyValues);
+const group = groups.get(key);
+if (group) group.push(row);
+else groups.set(key, [row]);</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Count the books</h1>
+        <p>
+          COUNT(*) reads the length of each group. Data Science has three
+          matching books.
+        </p>
+        <figure>
+          <figcaption>evaluator.ts · 188</figcaption>
+          <pre><code>const arg = expression.arg;
+if (arg === null) return context.group.length;</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Filter groups</h1>
+        <p>
+          HAVING keeps categories with at least two matching books. Four of the
+          six groups pass.
+        </p>
+        <figure>
+          <figcaption>executor.ts · 265</figcaption>
+          <pre><code>const having = query.having;
+if (!having) return contexts;
+const kept = contexts.filter(
+  (context) =&gt; truth(evaluate(having, context)) === true,
+);</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Select the columns</h1>
+        <p>
+          Each group becomes one row with two values, the category name and its
+          book count.
+        </p>
+        <figure>
+          <figcaption>executor.ts · 317</figcaption>
+          <pre><code>const values: Value[] = [];
+for (const field of fields) {
+  if (&quot;key&quot; in field) values.push(readValue(context.row, field.key));
+  else values.push(evaluate(field.expression, context));
+}
+output.push({ context, values });</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Sort the rows</h1>
+        <p>ORDER BY Books DESC puts the largest count first.</p>
+        <figure>
+          <figcaption>executor.ts · 70</figcaption>
+          <pre><code>rows = sortRows(rows, query, first.columns);</code></pre>
+        </figure>
+      </section>
+      <section hidden>
+        <h1>Return the result</h1>
+        <p>The executor sends back the column names and four rows.</p>
+        <figure>
+          <figcaption>executor.ts · 88</figcaption>
+          <pre><code>return { columns: first.columns, rows: rows.map((row) =&gt; row.values) };</code></pre>
+        </figure>
+        <table>
+          <thead>
+            <tr>
+              <th>CatName</th>
+              <th>Books</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Data Science</td>
+              <td>3</td>
+            </tr>
+            <tr>
+              <td>Programming</td>
+              <td>2</td>
+            </tr>
+            <tr>
+              <td>Databases</td>
+              <td>2</td>
+            </tr>
+            <tr>
+              <td>Fiction</td>
+              <td>2</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+    <nav aria-label="Slides">
+      <button id="previous">← Previous</button><output></output
+      ><button id="next">Next →</button>
+    </nav>
+    <script>
+      const slides = document.querySelectorAll("section");
+      const previous = document.getElementById("previous");
+      const next = document.getElementById("next");
+      let current = 0;
+      function show(index) {
+        if (index < 0 || index >= slides.length) return;
+        slides[current].hidden = true;
+        current = index;
+        slides[current].hidden = false;
+        previous.disabled = current === 0;
+        next.disabled = current === slides.length - 1;
+        document.querySelector("output").textContent =
+          current + 1 + " / " + slides.length;
+        history.replaceState(null, "", "#" + (current + 1));
+      }
+      previous.onclick = () => show(current - 1);
+      next.onclick = () => show(current + 1);
+      document.addEventListener("keydown", (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key === "ArrowLeft") show(current - 1);
+        if (event.key === "ArrowRight") show(current + 1);
+      });
+      const requested = Number(location.hash.slice(1));
+      if (
+        Number.isInteger(requested) &&
+        requested > 0 &&
+        requested <= slides.length
+      )
+        show(requested - 1);
+      else show(0);
+    </script>
+  </body>
+</html>

@@ -2,7 +2,8 @@
 
 A web SQL editor backed by an Oracle-style database engine written in TypeScript. The engine runs locally and uses no database library.
 
-The [walkthrough](WALKTHROUGH.md) follows one query through the lexer, parser, executor and database.
+- [Inside MiniDB](WALKTHROUGH.md) starts with programming and SQL basics and follows a query through the code.
+- [MiniDB Internals](ENGINEERING.md) ([PDF](MiniDB-Internals.pdf)) assumes JavaScript and TypeScript experience and covers query execution, storage structures, planning and transactions.
 
 ## Run
 

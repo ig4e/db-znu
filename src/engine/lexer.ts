@@ -1,59 +1,63 @@
-/**
- * STEP 1 — LEXER (tokenizer)
- * Turns raw SQL text into a flat list of tokens:
- *
- *   SELECT Price * 2 FROM BOOK;
- *   -> [word SELECT] [word Price] [symbol *] [number 2] [word FROM] [word BOOK] [symbol ;]
- *
- * How: at the current position, try each rule below in order. The first rule that
- * matches wins, we record a token, move past the matched text, and repeat.
- */
-import { SqlError } from './errors.ts';
+import { SqlError } from "./errors.ts";
 
-type TokenKind = 'number' | 'string' | 'word' | 'symbol' | 'eof';
+type TokenKind = "number" | "string" | "word" | "symbol" | "eof";
 
 export interface Token {
   kind: TokenKind;
-  value: string | number; // 12.5 for a number, Ahmed for 'Ahmed', SELECT for a word
-  start: number; // where the token starts and ends in the SQL text (for error messages)
+  value: string | number;
+  start: number;
   end: number;
   quoted: boolean; // true for "Full Name": a quoted identifier is never treated as a keyword
 }
 
 // Every pattern starts with ^ so it only matches at the current position.
-const RULES: { kind: TokenKind | 'skip'; pattern: RegExp }[] = [
-  { kind: 'skip', pattern: /^\s+/ }, // spaces and new lines
-  { kind: 'skip', pattern: /^--[^\n]*/ }, // -- comment until the end of the line
-  { kind: 'skip', pattern: /^\/\*[\s\S]*?\*\// }, // /* block comment */
-  { kind: 'number', pattern: /^(\d+\.\d*|\.\d+|\d+)/ }, // 12   12.5   .5
-  { kind: 'string', pattern: /^'([^']|'')*'/ }, // 'text'   'it''s'  ('' is a quote inside a string)
-  { kind: 'word', pattern: /^([A-Za-z_][A-Za-z0-9_$#]*|"[^"]+")/ }, // SELECT  Price  "Full Name"
-  { kind: 'symbol', pattern: /^(<=|>=|<>|!=|\|\||[(),;*+\-/=<>.])/ }, // two-character symbols first
+const RULES: { kind: TokenKind | "skip"; pattern: RegExp }[] = [
+  { kind: "skip", pattern: /^\s+/ },
+  { kind: "skip", pattern: /^--[^\n]*/ },
+  { kind: "skip", pattern: /^\/\*[\s\S]*?\*\// },
+  { kind: "number", pattern: /^(\d+\.\d*|\.\d+|\d+)/ },
+  { kind: "string", pattern: /^'([^']|'')*'/ },
+  { kind: "word", pattern: /^([A-Za-z_][A-Za-z0-9_$#]*|"[^"]+")/ },
+  { kind: "symbol", pattern: /^(<=|>=|<>|!=|\|\||[(),;*+\-/=<>.])/ }, // two-character symbols first
 ];
+
+function tokenFromMatch(kind: TokenKind, text: string, start: number): Token {
+  const quoted = kind === "word" && text.startsWith('"');
+  let value: Token["value"] = text;
+  if (kind === "number") value = Number(text);
+  if (kind === "string") value = text.slice(1, -1).replaceAll("''", "'");
+  if (quoted) value = text.slice(1, -1);
+  return { kind, value, start, end: start + text.length, quoted };
+}
 
 export function tokenize(sql: string): Token[] {
   const tokens: Token[] = [];
-  let pos = 0;
-  while (pos < sql.length) {
-    const rest = sql.slice(pos);
-    const rule = RULES.find((r) => r.pattern.test(rest));
-    if (!rule) throw new SqlError(`ORA-00911: invalid character '${sql[pos]}' at position ${pos}`);
+  let cursor = 0;
+  while (cursor < sql.length) {
+    const remaining = sql.slice(cursor);
+    const start = cursor;
+    for (const rule of RULES) {
+      const match = rule.pattern.exec(remaining);
+      if (!match) continue;
 
-    const text = rule.pattern.exec(rest)![0];
-    const start = pos;
-    pos += text.length;
-    if (rule.kind === 'skip') continue;
-
-    const token: Token = { kind: rule.kind, value: text, start, end: pos, quoted: false };
-    if (rule.kind === 'number') token.value = Number(text);
-    if (rule.kind === 'string') token.value = text.slice(1, -1).replaceAll("''", "'"); // drop the quotes
-    if (rule.kind === 'word' && text.startsWith('"')) {
-      token.value = text.slice(1, -1);
-      token.quoted = true;
+      const text = match[0];
+      cursor += text.length;
+      if (rule.kind !== "skip")
+        tokens.push(tokenFromMatch(rule.kind, text, start));
+      break;
     }
-    tokens.push(token);
+    if (cursor === start) {
+      throw new SqlError(
+        `ORA-00911: invalid character '${sql[cursor]}' at position ${cursor}`,
+      );
+    }
   }
-  // An end-of-input marker, so the parser can always look at "the next token" safely.
-  tokens.push({ kind: 'eof', value: '', start: sql.length, end: sql.length, quoted: false });
+  tokens.push({
+    kind: "eof",
+    value: "",
+    start: sql.length,
+    end: sql.length,
+    quoted: false,
+  });
   return tokens;
 }
