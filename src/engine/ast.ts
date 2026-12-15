@@ -3,8 +3,8 @@ export type Value = number | string | boolean | null;
 export type AggregateName = "COUNT" | "SUM" | "AVG" | "MIN" | "MAX";
 
 export type Expr =
-  | { type: "literal"; value: Value } // 5, 'Egypt', NULL
-  | { type: "column"; name: string } // price or b.price (always lower-case)
+  | { type: "literal"; value: Value }
+  | { type: "column"; name: string }
   | { type: "unary"; op: "-" | "NOT"; operand: Expr }
   | { type: "binary"; op: string; left: Expr; right: Expr }
   | { type: "between"; operand: Expr; low: Expr; high: Expr; negated: boolean }
@@ -40,7 +40,7 @@ export type SelectItem =
 export interface JoinClause {
   kind: "from" | "inner" | "left" | "right" | "full" | "cross";
   table: string;
-  alias: string; // lower-case; equals the table name when no alias is given
+  alias: string;
   on: Expr | null;
 }
 
@@ -84,7 +84,7 @@ export interface ForeignKey {
   name: string;
   columns: string[];
   table: string;
-  refColumns: string[]; // columns in the parent table; empty = "its primary key" (filled in by CREATE TABLE)
+  refColumns: string[]; // Empty means the parent primary key.
   onDelete: "NO ACTION" | "CASCADE" | "SET NULL";
 }
 

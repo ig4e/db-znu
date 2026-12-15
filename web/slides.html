@@ -118,7 +118,7 @@ ORDER BY Books DESC;</code></pre>
           enabled.
         </p>
         <figure>
-          <figcaption>server.ts · 84</figcaption>
+          <figcaption>api/server.ts · /api/query</figcaption>
           <pre><code>const { sql = &quot;&quot; } = await readJson(req);
 const results = db.execute(sql, true);</code></pre>
         </figure>
@@ -130,7 +130,7 @@ const results = db.execute(sql, true);</code></pre>
           tokens in an array.
         </p>
         <figure>
-          <figcaption>lexer.ts · 43</figcaption>
+          <figcaption>parser/lexer.ts · tokenize</figcaption>
           <pre><code>const text = match[0];
 cursor += text.length;
 if (rule.kind !== &quot;skip&quot;)
@@ -144,11 +144,11 @@ if (rule.kind !== &quot;skip&quot;)
           clause.
         </p>
         <figure>
-          <figcaption>parser.ts · 339</figcaption>
-          <pre><code>this.expectWord(&quot;FROM&quot;);
-core.from = this.readSources();
+          <figcaption>parser/select.ts · readQueryBlock</figcaption>
+          <pre><code>parser.expectWord(&quot;FROM&quot;);
+core.from = readSources(parser);
 
-core.where = this.readWhere();</code></pre>
+core.where = parser.readWhere();</code></pre>
         </figure>
       </section>
       <section hidden>
@@ -158,7 +158,7 @@ core.where = this.readWhere();</code></pre>
           column, the right side is 100, and the operator is &gt;.
         </p>
         <figure>
-          <figcaption>expression-parser.ts · 158</figcaption>
+          <figcaption>parser/expressions.ts · comparison</figcaption>
           <pre><code>return { type: &quot;binary&quot;, op: operator, left, right };</code></pre>
         </figure>
       </section>
@@ -169,9 +169,9 @@ core.where = this.readWhere();</code></pre>
           give us 14 rows.
         </p>
         <figure>
-          <figcaption>executor.ts · 175</figcaption>
+          <figcaption>query/sources.ts · joinTables</figcaption>
           <pre><code>for (const right of table.rows) {
-  const combined = { ...left, ...qualify(alias, right) };
+  const combined = { ...left, ...qualifyRow(alias, right) };
   if (join.on &amp;&amp; truth(evaluate(join.on, contextFor(combined))) !== true)
     continue;
   result.push(combined);</code></pre>
@@ -184,10 +184,10 @@ core.where = this.readWhere();</code></pre>
           price of 150 passes. A price of 100 fails.
         </p>
         <figure>
-          <figcaption>evaluator.ts · 24</figcaption>
+          <figcaption>query/evaluator.ts · evaluate</figcaption>
           <pre><code>const leftValue = evaluate(expression.left, context);
 const rightValue = evaluate(expression.right, context);
-return binary(expression.op, leftValue, rightValue);</code></pre>
+return evaluateBinary(expression.op, leftValue, rightValue);</code></pre>
         </figure>
       </section>
       <section hidden>
@@ -197,7 +197,7 @@ return binary(expression.op, leftValue, rightValue);</code></pre>
           books pass.
         </p>
         <figure>
-          <figcaption>executor.ts · 207</figcaption>
+          <figcaption>query/sources.ts · filterWhere</figcaption>
           <pre><code>if (where) {
   const result = evaluate(where, contextFor(row));
   if (truth(result) !== true) continue;
@@ -212,7 +212,7 @@ kept.push(row);</code></pre>
           groups.
         </p>
         <figure>
-          <figcaption>executor.ts · 249</figcaption>
+          <figcaption>query/grouping.ts · groupRows</figcaption>
           <pre><code>const key = JSON.stringify(keyValues);
 const group = groups.get(key);
 if (group) group.push(row);
@@ -226,7 +226,7 @@ else groups.set(key, [row]);</code></pre>
           matching books.
         </p>
         <figure>
-          <figcaption>evaluator.ts · 188</figcaption>
+          <figcaption>query/evaluator.ts · evaluateAggregate</figcaption>
           <pre><code>const arg = expression.arg;
 if (arg === null) return context.group.length;</code></pre>
         </figure>
@@ -238,7 +238,7 @@ if (arg === null) return context.group.length;</code></pre>
           six groups pass.
         </p>
         <figure>
-          <figcaption>executor.ts · 265</figcaption>
+          <figcaption>query/grouping.ts · groupRows</figcaption>
           <pre><code>const having = query.having;
 if (!having) return contexts;
 const kept = contexts.filter(
@@ -253,7 +253,7 @@ const kept = contexts.filter(
           book count.
         </p>
         <figure>
-          <figcaption>executor.ts · 317</figcaption>
+          <figcaption>query/projection.ts · projectRows</figcaption>
           <pre><code>const values: Value[] = [];
 for (const field of fields) {
   if (&quot;key&quot; in field) values.push(readValue(context.row, field.key));
@@ -266,7 +266,7 @@ output.push({ context, values });</code></pre>
         <h1>Sort the rows</h1>
         <p>ORDER BY Books DESC puts the largest count first.</p>
         <figure>
-          <figcaption>executor.ts · 70</figcaption>
+          <figcaption>query/select.ts · runSelect</figcaption>
           <pre><code>rows = sortRows(rows, query, first.columns);</code></pre>
         </figure>
       </section>
@@ -274,7 +274,7 @@ output.push({ context, values });</code></pre>
         <h1>Return the result</h1>
         <p>The executor sends back the column names and four rows.</p>
         <figure>
-          <figcaption>executor.ts · 88</figcaption>
+          <figcaption>query/select.ts · runSelect</figcaption>
           <pre><code>return { columns: first.columns, rows: rows.map((row) =&gt; row.values) };</code></pre>
         </figure>
         <table>

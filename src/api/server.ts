@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import http from "node:http";
 import { Database } from "../engine/database.ts";
-import { tokenize } from "../engine/lexer.ts";
-import { parseScript } from "../engine/parser.ts";
+import { tokenize } from "../engine/parser/lexer.ts";
+import { parseScript } from "../engine/parser/statements.ts";
 
 const { PORT: port = "3000", DB_FILE: databaseFile = "data/bookstore.json" } =
   process.env;
@@ -15,13 +15,9 @@ if (db.schema().length === 0) db.execute(setup);
 const examples = [{ title: "Rebuild database (Q1 + Q2)", sql: setup }];
 for (const file of ["sql/2-queries.sql", "sql/3-oracle-features.sql"]) {
   const text = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-  for (const block of text.split(/\n(?=-- [QB]\d+:)/).slice(1)) {
-    const [heading, ...lines] = block.split("\n");
-    const sql = lines
-      .join("\n")
-      .split(/\n\/\*/)[0]
-      .trim();
-    examples.push({ title: heading.slice(3), sql });
+  for (const block of text.split(/^-- (?=[QB]\d+:)/m).slice(1)) {
+    const [title, ...lines] = block.split("\n");
+    examples.push({ title, sql: lines.join("\n").trim() });
   }
 }
 
@@ -42,17 +38,20 @@ async function readJson(req: http.IncomingMessage): Promise<{ sql?: string }> {
   return JSON.parse(body || "{}");
 }
 
-// 1. Serve the fixed Studio assets.
 const assets = new Map([
   ["/", ["web/index.html", "text/html"]],
   ["/slides", ["web/slides.html", "text/html"]],
   ["/index.html", ["web/index.html", "text/html"]],
   ["/studio.css", ["web/studio.css", "text/css"]],
-  ["/render.js", ["web/render.js", "text/javascript"]],
   ["/studio.js", ["web/studio.js", "text/javascript"]],
 ]);
 
-// 2. Return the tokens even when the grammar fails.
+for (const file of fs.readdirSync("web/studio")) {
+  if (file.endsWith(".js"))
+    assets.set(`/studio/${file}`, [`web/studio/${file}`, "text/javascript"]);
+}
+
+// Studio can display tokens even when parsing fails.
 function explain(sql: string) {
   let tokens;
   try {
@@ -68,7 +67,6 @@ function explain(sql: string) {
   }
 }
 
-// 3. Dispatch one request.
 const server = http.createServer(async (req, res) => {
   try {
     const asset = assets.get(req.url || "");

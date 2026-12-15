@@ -1,21 +1,7 @@
-import type { AggregateName, Expr, SelectStmt } from "./ast.ts";
-import { SqlError } from "./errors.ts";
-import { tokenize, type Token } from "./lexer.ts";
-import { lowercase } from "./utils.ts";
-
-const RESERVED = new Set(
-  (
-    "SELECT FROM WHERE GROUP BY HAVING ORDER FETCH JOIN INNER LEFT RIGHT FULL OUTER CROSS ON AND OR NOT AS IN IS " +
-    "NULL LIKE BETWEEN UNION INTERSECT MINUS ASC DESC NULLS CASE WHEN THEN ELSE END DISTINCT EXISTS VALUES SET INTO " +
-    "INSERT UPDATE DELETE CREATE DROP TABLE PRIMARY FOREIGN KEY REFERENCES UNIQUE CHECK DEFAULT CONSTRAINT"
-  ).split(" "),
-);
-
-export function sqlName(name: string): string {
-  const simpleName = /^[A-Za-z_][A-Za-z0-9_$#]*$/.test(name);
-  if (simpleName && !RESERVED.has(name.toUpperCase())) return name;
-  return `"${name}"`;
-}
+import type { AggregateName, Expr } from "../ast.ts";
+import { lowercase } from "../utils.ts";
+import { parseSelect } from "./select.ts";
+import { TokenReader } from "./token-reader.ts";
 
 const AGGREGATES = new Set(["COUNT", "SUM", "AVG", "MIN", "MAX"]);
 const NO_PAREN_FUNCTIONS = new Set([
@@ -25,101 +11,21 @@ const NO_PAREN_FUNCTIONS = new Set([
   "CURRENT_TIMESTAMP",
 ]);
 
-export abstract class ExpressionParser {
-  abstract select(): SelectStmt;
-  protected sql: string;
-  private tokens: Token[];
-  private cursor = 0;
-
-  constructor(sql: string, tokens = tokenize(sql)) {
-    this.sql = sql;
-    this.tokens = tokens;
+export class ExpressionParser extends TokenReader {
+  readWhere(): Expr | null {
+    if (!this.acceptWord("WHERE")) return null;
+    return this.readExpression();
   }
 
-  peek(offset = 0): Token {
-    return this.tokens[Math.min(this.cursor + offset, this.tokens.length - 1)];
-  }
-  atEnd(): boolean {
-    return this.peek().kind === "eof";
-  }
-  previousEnd(): number {
-    if (this.cursor === 0) return 0;
-    return this.tokens[this.cursor - 1].end;
-  }
-  private next(): Token {
-    const token = this.peek();
-    this.cursor += 1;
-    return token;
-  }
-  isSymbol(symbol: string, offset = 0): boolean {
-    const token = this.peek(offset);
-    return token.kind === "symbol" && token.value === symbol;
-  }
-  protected isWord(word: string, offset = 0): boolean {
-    const token = this.peek(offset);
-    return (
-      token.kind === "word" &&
-      !token.quoted &&
-      String(token.value).toUpperCase() === word
-    );
-  }
-  acceptSymbol(...symbols: string[]): string | null {
-    const token = this.peek();
-    if (token.kind !== "symbol") return null;
-    const symbol = String(token.value);
-    if (!symbols.includes(symbol)) return null;
-    this.next();
-    return symbol;
-  }
-  protected acceptWord(...words: string[]): boolean {
-    for (const [offset, word] of words.entries()) {
-      if (!this.isWord(word, offset)) return false;
-    }
-    this.cursor += words.length;
-    return true;
-  }
-  protected expect(symbol: string): void {
-    if (this.acceptSymbol(symbol)) return;
-    if (symbol === ")") this.fail("ORA-00907: missing right parenthesis");
-    this.fail(`Expected '${symbol}'`);
-  }
-  protected expectWord(...words: string[]): void {
-    if (!this.acceptWord(...words)) this.fail(`Expected ${words.join(" ")}`);
-  }
-  fail(message: string): never {
-    const token = this.peek();
-    let near = "end of input";
-    if (token.kind !== "eof")
-      near = `'${this.sql.slice(token.start, token.end)}'`;
-    throw new SqlError(`${message} near ${near}`);
-  }
-  protected isName(): boolean {
-    const token = this.peek();
-    return (
-      token.kind === "word" &&
-      (token.quoted || !RESERVED.has(String(token.value).toUpperCase()))
-    );
-  }
-  protected ident(what = "a name"): string {
-    if (!this.isName()) this.fail(`ORA-00904: expected ${what}`);
-    return String(this.next().value);
-  }
-  protected number(): number {
-    const negative = this.acceptSymbol("-") !== null;
-    if (this.peek().kind !== "number") this.fail("Expected a number");
-    const magnitude = this.next().value as number;
-    if (negative) return -magnitude;
-    return magnitude;
-  }
-  protected exprList(): Expr[] {
+  readExpressionList(): Expr[] {
     this.expect("(");
-    const list = [this.expr()];
-    while (this.acceptSymbol(",")) list.push(this.expr());
+    const list = [this.readExpression()];
+    while (this.acceptSymbol(",")) list.push(this.readExpression());
     this.expect(")");
     return list;
   }
 
-  expr(): Expr {
+  readExpression(): Expr {
     return this.or();
   }
 
@@ -181,14 +87,14 @@ export abstract class ExpressionParser {
     if (this.acceptWord("IN")) {
       if (this.isSymbol("(") && this.isWord("SELECT", 1)) {
         this.expect("(");
-        const query = this.select();
+        const query = parseSelect(this);
         this.expect(")");
         return { type: "in", operand: left, list: null, query, negated };
       }
       return {
         type: "in",
         operand: left,
-        list: this.exprList(),
+        list: this.readExpressionList(),
         query: null,
         negated,
       };
@@ -197,7 +103,7 @@ export abstract class ExpressionParser {
     return left;
   }
 
-  protected additive(): Expr {
+  additive(): Expr {
     let left = this.multiplicative();
     while (true) {
       const op = this.acceptSymbol("+", "-", "||");
@@ -230,11 +136,11 @@ export abstract class ExpressionParser {
     }
     if (this.acceptSymbol("(")) {
       if (this.isWord("SELECT")) {
-        const query = this.select();
+        const query = parseSelect(this);
         this.expect(")");
         return { type: "subquery", query };
       }
-      const inner = this.expr();
+      const inner = this.readExpression();
       this.expect(")");
       return inner;
     }
@@ -285,7 +191,7 @@ export abstract class ExpressionParser {
   private exists(): Expr {
     this.next();
     this.expect("(");
-    const query = this.select();
+    const query = parseSelect(this);
     this.expect(")");
     return { type: "exists", query };
   }
@@ -293,9 +199,9 @@ export abstract class ExpressionParser {
   private cast(): Expr {
     this.next();
     this.expect("(");
-    const value = this.expr();
+    const value = this.readExpression();
     this.expectWord("AS");
-    const type = this.ident("a data type").toUpperCase();
+    const type = this.identifier("a data type").toUpperCase();
     if (this.acceptSymbol("(")) {
       this.number();
       if (this.acceptSymbol(",")) this.number();
@@ -312,9 +218,9 @@ export abstract class ExpressionParser {
   private extract(): Expr {
     this.next();
     this.expect("(");
-    const part = this.ident("YEAR, MONTH or DAY").toUpperCase();
+    const part = this.identifier("YEAR, MONTH or DAY").toUpperCase();
     this.expectWord("FROM");
-    const value = this.expr();
+    const value = this.readExpression();
     this.expect(")");
     return {
       type: "call",
@@ -330,7 +236,7 @@ export abstract class ExpressionParser {
     if (!distinct) this.acceptWord("ALL");
     let arg: Expr | null = null;
     const countAll = name === "COUNT" && this.acceptSymbol("*");
-    if (!countAll) arg = this.expr();
+    if (!countAll) arg = this.readExpression();
     this.expect(")");
     return { type: "aggregate", name, arg, distinct };
   }
@@ -340,7 +246,7 @@ export abstract class ExpressionParser {
     this.expect("(");
     const args: Expr[] = [];
     if (!this.isSymbol(")")) {
-      do args.push(this.expr());
+      do args.push(this.readExpression());
       while (this.acceptSymbol(","));
     }
     this.expect(")");
@@ -348,13 +254,13 @@ export abstract class ExpressionParser {
   }
 
   private columnOrSequence(): Expr {
-    let name = this.ident("a column name");
+    let name = this.identifier("a column name");
     if (this.acceptSymbol(".")) {
       if (this.acceptWord("NEXTVAL"))
         return { type: "sequence", sequence: name, op: "NEXTVAL" };
       if (this.acceptWord("CURRVAL"))
         return { type: "sequence", sequence: name, op: "CURRVAL" };
-      name += "." + this.ident("a column name");
+      name += "." + this.identifier("a column name");
     }
     return { type: "column", name: lowercase(name) };
   }
@@ -362,18 +268,18 @@ export abstract class ExpressionParser {
   private caseExpr(): Expr {
     this.expectWord("CASE");
     let subject: Expr | null = null;
-    if (!this.isWord("WHEN")) subject = this.expr();
+    if (!this.isWord("WHEN")) subject = this.readExpression();
     const whens: { when: Expr; then: Expr }[] = [];
     while (this.acceptWord("WHEN")) {
-      let when = this.expr();
+      let when = this.readExpression();
       if (subject)
         when = { type: "binary", op: "=", left: subject, right: when };
       this.expectWord("THEN");
-      whens.push({ when, then: this.expr() });
+      whens.push({ when, then: this.readExpression() });
     }
     if (whens.length === 0) this.fail("CASE needs at least one WHEN");
     let otherwise: Expr | null = null;
-    if (this.acceptWord("ELSE")) otherwise = this.expr();
+    if (this.acceptWord("ELSE")) otherwise = this.readExpression();
     this.expectWord("END");
     return { type: "case", whens, otherwise };
   }

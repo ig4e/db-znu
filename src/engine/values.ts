@@ -1,7 +1,7 @@
 import type { ColumnDef, Value } from "./ast.ts";
 import { SqlError } from "./errors.ts";
 
-export function toNumber(value: Value): number | null {
+function toNumber(value: Value): number | null {
   if (value === null) return null;
   if (typeof value === "number") return value;
   if (value === true) return 1;

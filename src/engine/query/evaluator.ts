@@ -1,17 +1,20 @@
-import type { Expr, Value } from "./ast.ts";
-import { SqlError } from "./errors.ts";
-import { callFunction } from "./functions.ts";
-import { compare, mustNumber, toText, truth } from "./values.ts";
-import { runSelect, type Row, type Context } from "./executor.ts";
-import { lowercase, splitColumnName, uniqueBy } from "./utils.ts";
+import type { Expr, Value } from "../ast.ts";
+import { SqlError } from "../errors.ts";
+import { callFunction } from "../functions/scalar.ts";
+import { compare, mustNumber, toText, truth } from "../values.ts";
+import type { Row } from "../storage/model.ts";
+import type { EvaluationContext } from "./context.ts";
+import { runSelect } from "./select.ts";
+import { lowercase, splitColumnName, uniqueBy } from "../utils.ts";
 
 export const ROWNUM_KEY = "#rownum";
-export function evaluate(expression: Expr, context: Context): Value {
+
+export function evaluate(expression: Expr, context: EvaluationContext): Value {
   switch (expression.type) {
     case "literal":
       return expression.value;
     case "column":
-      return lookup(expression.name, context);
+      return resolveColumn(expression.name, context);
     case "unary": {
       const value = evaluate(expression.operand, context);
       if (value === null) return null;
@@ -20,10 +23,15 @@ export function evaluate(expression: Expr, context: Context): Value {
     }
     case "binary":
       if (expression.op === "AND" || expression.op === "OR")
-        return andOr(expression.op, expression.left, expression.right, context);
+        return evaluateLogical(
+          expression.op,
+          expression.left,
+          expression.right,
+          context,
+        );
       const leftValue = evaluate(expression.left, context);
       const rightValue = evaluate(expression.right, context);
-      return binary(expression.op, leftValue, rightValue);
+      return evaluateBinary(expression.op, leftValue, rightValue);
     case "between": {
       const value = evaluate(expression.operand, context),
         low = evaluate(expression.low, context),
@@ -50,7 +58,7 @@ export function evaluate(expression: Expr, context: Context): Value {
         )
       )
         return !expression.negated;
-      if (list.includes(null)) return null; // x NOT IN (1, NULL) is unknown, never true
+      if (list.includes(null)) return null; // A NULL in the list makes a non-match unknown.
       return expression.negated;
     }
     case "like": {
@@ -90,24 +98,23 @@ export function evaluate(expression: Expr, context: Context): Value {
         expression.args.map((argument) => evaluate(argument, context)),
       );
     case "aggregate":
-      return aggregate(expression, context);
+      return evaluateAggregate(expression, context);
     case "sequence":
       return context.db.sequence(expression.sequence, expression.op);
   }
 }
 
-// Resolve a column in the nearest matching scope
 export function readValue(row: Row, key: string): Value {
   const value = row[key];
   if (value === undefined) return null;
   return value;
 }
 
-function lookup(name: string, context: Context): Value {
+function resolveColumn(name: string, context: EvaluationContext): Value {
   if (name === "rownum") return readValue(context.row, ROWNUM_KEY);
   const [alias, column] = splitColumnName(name);
 
-  let scope: Context | null = context;
+  let scope: EvaluationContext | null = context;
   while (scope) {
     const owners: string[] = [];
     for (const source of scope.sources) {
@@ -130,24 +137,24 @@ function lookup(name: string, context: Context): Value {
   throw new SqlError(`ORA-00904: "${name.toUpperCase()}": invalid identifier`);
 }
 
-function andOr(
+function evaluateLogical(
   op: "AND" | "OR",
   leftExpression: Expr,
   rightExpression: Expr,
-  context: Context,
+  context: EvaluationContext,
 ): Value {
   const decisive = op === "OR";
   const left = truth(evaluate(leftExpression, context));
-  if (left === decisive) return decisive; // short-circuit: no need to look at the right side
+  if (left === decisive) return decisive;
   const right = truth(evaluate(rightExpression, context));
   if (right === decisive) return decisive;
   if (left === null || right === null) return null;
   return !decisive;
 }
 
-function binary(op: string, left: Value, right: Value): Value {
-  if (op === "||") return toText(left) + toText(right) || null; // Oracle: NULL counts as '' here, and '' is NULL
-  if (left === null || right === null) return null; // anything else with a NULL gives NULL
+function evaluateBinary(op: string, left: Value, right: Value): Value {
+  if (op === "||") return toText(left) + toText(right) || null;
+  if (left === null || right === null) return null;
   switch (op) {
     case "=":
       return compare(left, right) === 0;
@@ -179,9 +186,9 @@ function binary(op: string, left: Value, right: Value): Value {
   throw new SqlError(`Unknown operator ${op}`);
 }
 
-function aggregate(
+function evaluateAggregate(
   expression: Extract<Expr, { type: "aggregate" }>,
-  context: Context,
+  context: EvaluationContext,
 ): Value {
   if (!context.group)
     throw new SqlError("ORA-00934: group function is not allowed here");

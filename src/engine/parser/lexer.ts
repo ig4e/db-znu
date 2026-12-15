@@ -1,4 +1,4 @@
-import { SqlError } from "./errors.ts";
+import { SqlError } from "../errors.ts";
 
 type TokenKind = "number" | "string" | "word" | "symbol" | "eof";
 
@@ -7,10 +7,9 @@ export interface Token {
   value: string | number;
   start: number;
   end: number;
-  quoted: boolean; // true for "Full Name": a quoted identifier is never treated as a keyword
+  quoted: boolean; // Quoted identifiers cannot be keywords.
 }
 
-// Every pattern starts with ^ so it only matches at the current position.
 const RULES: { kind: TokenKind | "skip"; pattern: RegExp }[] = [
   { kind: "skip", pattern: /^\s+/ },
   { kind: "skip", pattern: /^--[^\n]*/ },
@@ -18,7 +17,7 @@ const RULES: { kind: TokenKind | "skip"; pattern: RegExp }[] = [
   { kind: "number", pattern: /^(\d+\.\d*|\.\d+|\d+)/ },
   { kind: "string", pattern: /^'([^']|'')*'/ },
   { kind: "word", pattern: /^([A-Za-z_][A-Za-z0-9_$#]*|"[^"]+")/ },
-  { kind: "symbol", pattern: /^(<=|>=|<>|!=|\|\||[(),;*+\-/=<>.])/ }, // two-character symbols first
+  { kind: "symbol", pattern: /^(<=|>=|<>|!=|\|\||[(),;*+\-/=<>.])/ },
 ];
 
 function tokenFromMatch(kind: TokenKind, text: string, start: number): Token {

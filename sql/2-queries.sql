@@ -1,9 +1,3 @@
-/* ============================================================
-   PARTS 2–4 — QUERIES (Oracle SQL; run 1-schema-and-data.sql first)
-   ============================================================ */
-
-/* ---------- Part 2: Selection, Filtering & Sorting ---------- */
-
 -- Q3: all customers
 SELECT * FROM CUSTOMER;
 
@@ -62,9 +56,6 @@ SELECT * FROM CUSTOMER WHERE Fname LIKE 'Moh%' AND Lname LIKE '%sh';
 -- Q20: titles containing 'Data'
 SELECT * FROM BOOK WHERE Title LIKE '%Data%';
 
-
-/* ---------- Part 3: String, Date & Arithmetic Functions ---------- */
-
 -- Q21: one FullName column (|| or nested CONCAT — Oracle's CONCAT takes two arguments)
 SELECT CONCAT(CONCAT(Fname, ' '), Lname) AS FullName FROM CUSTOMER;
 
@@ -95,9 +86,6 @@ SELECT Title, Price, Price * 1.10 AS After10Increase, Price * 0.90 AS After10Dis
 -- Q29: total price of category 210 and the total after a 15% increase
 SELECT CatId, SUM(Price) AS Total, SUM(Price) * 1.15 AS TotalAfter15
 FROM BOOK WHERE CatId = 210 GROUP BY CatId;
-
-
-/* ---------- Part 4: Joins, Aggregations & Grouping ---------- */
 
 -- Q30: books by author 'Khalil' published in 2024 and 2025
 SELECT b.Title, b.PubYear, a.Fname || ' ' || a.Lname AS Author

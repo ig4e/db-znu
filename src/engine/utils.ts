@@ -21,3 +21,7 @@ export function uniqueBy<T>(items: T[], keyOf: (item: T) => string): T[] {
   }
   return out;
 }
+
+export function formatRowCount(count: number): string {
+  return count === 1 ? "1 row" : `${count} rows`;
+}

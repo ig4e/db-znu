@@ -1,10 +1,3 @@
-/* ============================================================
-   BONUS — Oracle features, and proof that every constraint is enforced.
-   (Run after 1-schema-and-data.sql.)
-   ============================================================ */
-
-/* ---------- Constraints: each of these is SUPPOSED to fail ---------- */
-
 -- B1: (C) Gender must be 'M' or 'F'  -> ORA-02290
 INSERT INTO CUSTOMER VALUES (50, 'Test', 'User', 'X', DATE '2000-01-01', SYSDATE, 'Egypt');
 
@@ -34,8 +27,6 @@ DELETE FROM CATEGORY WHERE CatId = 210;
 INSERT INTO AUTHOR VALUES (51, 'A name that is far too long for thirty', 'X', 'Egypt');
 INSERT INTO CUSTOMER VALUES (51, 'Bad', 'Date', 'M', DATE '2025-02-30', SYSDATE, 'Egypt');
 
-/* ---------- Transactions: COMMIT, ROLLBACK, SAVEPOINT ---------- */
-
 -- B10: changes stay pending until COMMIT, and ROLLBACK undoes them
 UPDATE BOOK SET Price = Price * 1.10 WHERE CatId = 210;
 SELECT Title, Price FROM BOOK WHERE CatId = 210;
@@ -56,8 +47,6 @@ DELETE FROM CUSTOMER WHERE CustId = 1;
 SELECT COUNT(*) AS OrdersOfCustomer1 FROM BOOK_ORDER WHERE CustId = 1;
 ROLLBACK;
 
-/* ---------- Sequences, identity and DUAL ---------- */
-
 -- B13: a sequence — the classic Oracle way to auto-number rows
 DROP SEQUENCE IF EXISTS order_seq;
 CREATE SEQUENCE order_seq START WITH 100 INCREMENT BY 1;
@@ -76,8 +65,6 @@ SELECT SYSDATE AS Today,
        LAST_DAY(SYSDATE) AS EndOfMonth,
        TO_DATE('25/12/2025', 'DD/MM/YYYY') AS Christmas
 FROM DUAL;
-
-/* ---------- More Oracle query features ---------- */
 
 -- B16: Top-N with FETCH FIRST — the 3 most expensive books
 SELECT Title, Price FROM BOOK ORDER BY Price DESC FETCH FIRST 3 ROWS ONLY;

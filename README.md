@@ -2,12 +2,9 @@
 
 A web SQL editor backed by an Oracle-style database engine written in TypeScript. The engine runs locally and uses no database library.
 
-- [Inside MiniDB](WALKTHROUGH.md) starts with programming and SQL basics and follows a query through the code.
-- [MiniDB Internals](ENGINEERING.md) ([PDF](MiniDB-Internals.pdf)) assumes JavaScript and TypeScript experience and covers query execution, storage structures, planning and transactions.
-
 ## Run
 
-With Node.js 23.6 or newer, run `npm start` and open [localhost:3000](http://localhost:3000). The compiled CSS is included. No install or build is needed to use Studio.
+With Node.js 23.6 or newer and pnpm, run `pnpm start` and open [localhost:3000](http://localhost:3000). The compiled CSS is included. You can also run `node src/api/server.ts` directly without installing dependencies.
 
 ## Use Studio
 
@@ -21,13 +18,30 @@ Studio loads the bookstore on first use. Changes stay pending until `COMMIT` or 
 
 ```text
 src/
-├── api/       HTTP server and Studio endpoints
-└── engine/    SQL parsing, execution, constraints and storage
-web/           Browser interface and Tailwind styles
-sql/           Bookstore schema, sample data and queries
-test/          Engine tests
+├── api/server.ts       HTTP routes and Studio assets
+└── engine/
+    ├── database.ts     Script execution and statement dispatch
+    ├── ast.ts          SQL statement and expression types
+    ├── parser/         Tokens and grammar for statements, queries and expressions
+    ├── query/          Joins, filters, grouping, projection and ordering
+    ├── functions/      Built-in SQL functions and date handling
+    ├── storage/        Catalog, schema, constraints, writes and transactions
+    └── values.ts       SQL type conversion, comparison and NULL handling
+web/
+├── studio.js           Connects the editor, requests and result tabs
+├── studio/             Editor, examples, schema browser and result views
+└── styles.css          Tailwind source for studio.css
+sql/                    Bookstore setup and sample queries
+test/                   Tests by feature and shared database helpers
 ```
+
+### Follow a query
+
+1. [Studio](web/studio.js) sends the editor text to [`/api/query`](src/api/server.ts).
+2. [`Database.execute`](src/engine/database.ts) calls [`parseScript`](src/engine/parser/statements.ts) to turn SQL into statements.
+3. For a `SELECT`, [`runQueryBlock`](src/engine/query/select.ts) joins and filters rows, forms groups and computes the output columns. `runSelect` combines query blocks, sorts the rows and applies the limit.
+4. For a write, follow [row changes](src/engine/storage/row-changes.ts) or [schema changes](src/engine/storage/schema-changes.ts). The [transaction manager](src/engine/storage/transactions.ts) handles snapshots, rollback and saving to disk.
 
 ## Development
 
-Run `npm ci` to install TypeScript and Tailwind CSS. Use `npm test` and `npm run typecheck` to check the engine. Run `npm run css` after changing Tailwind classes or `web/styles.css`.
+Run `pnpm install --frozen-lockfile` to install TypeScript and Tailwind CSS. Use `pnpm test` and `pnpm typecheck` to check the engine. Run `pnpm css` after changing Tailwind classes or `web/styles.css`.

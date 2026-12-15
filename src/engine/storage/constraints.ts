@@ -1,13 +1,10 @@
-import type { ForeignKey } from "./ast.ts";
-import type { Table, Row, Catalog } from "./executor.ts";
-import { SqlError } from "./errors.ts";
-import { lowercase, hasName } from "./utils.ts";
+import type { ForeignKey } from "../ast.ts";
+import type { DatabaseCatalog } from "./catalog.ts";
+import type { Table, Row } from "./model.ts";
+import { SqlError } from "../errors.ts";
+import { lowercase, hasName } from "../utils.ts";
 
-export function checkKeys(
-  table: Table,
-  db: Catalog,
-  tables: Iterable<Table>,
-): void {
+export function checkKeys(table: Table, catalog: DatabaseCatalog): void {
   for (const constraint of table.schema.constraints) {
     if (constraint.kind !== "primaryKey" && constraint.kind !== "unique")
       continue;
@@ -22,28 +19,33 @@ export function checkKeys(
       seen.add(key);
     }
   }
-  for (const fk of foreignKeys(table)) {
-    const bad = table.rows.find(orphanTest(fk, db.table(fk.table)));
-    if (bad)
+  for (const foreignKey of foreignKeys(table)) {
+    const orphan = table.rows.find(
+      createOrphanTest(foreignKey, catalog.table(foreignKey.table)),
+    );
+    if (orphan)
       throw new SqlError(
-        `ORA-02291: integrity constraint (${fk.name}) violated - parent key not found: ${describeKey(bad, fk.columns)}`,
+        `ORA-02291: integrity constraint (${foreignKey.name}) violated - parent key not found: ${describeKey(orphan, foreignKey.columns)}`,
       );
   }
-  for (const { child, fk } of referencing(table, tables)) {
+  for (const { child, foreignKey } of foreignKeysReferencing(
+    table,
+    catalog.tables.values(),
+  )) {
     if (child === table) continue;
-    if (child.rows.some(orphanTest(fk, table)))
+    if (child.rows.some(createOrphanTest(foreignKey, table)))
       throw new SqlError(
-        `ORA-02292: integrity constraint (${fk.name}) violated - child record found in ${child.schema.name.toUpperCase()}`,
+        `ORA-02292: integrity constraint (${foreignKey.name}) violated - child record found in ${child.schema.name.toUpperCase()}`,
       );
   }
 }
 
-export function referencing(parent: Table, tables: Iterable<Table>) {
-  const result: { child: Table; fk: ForeignKey }[] = [];
+export function foreignKeysReferencing(parent: Table, tables: Iterable<Table>) {
+  const result: { child: Table; foreignKey: ForeignKey }[] = [];
   for (const child of tables)
-    for (const fk of foreignKeys(child))
-      if (lowercase(fk.table) === lowercase(parent.schema.name))
-        result.push({ child, fk });
+    for (const foreignKey of foreignKeys(child))
+      if (lowercase(foreignKey.table) === lowercase(parent.schema.name))
+        result.push({ child, foreignKey });
   return result;
 }
 
@@ -80,15 +82,15 @@ function keyOf(row: Row, columns: string[]): string | null {
   return JSON.stringify(parts);
 }
 
-export function orphanTest(
-  fk: ForeignKey,
+export function createOrphanTest(
+  foreignKey: ForeignKey,
   parent: Table,
 ): (child: Row) => boolean {
   const parentKeys = new Set(
-    parent.rows.map((row) => keyOf(row, fk.refColumns)),
+    parent.rows.map((row) => keyOf(row, foreignKey.refColumns)),
   );
   return (child) => {
-    const key = keyOf(child, fk.columns);
+    const key = keyOf(child, foreignKey.columns);
     return key !== null && !parentKeys.has(key);
   };
 }

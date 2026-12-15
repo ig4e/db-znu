@@ -4,12 +4,12 @@
   "description": "MiniDB Studio, a web playground for an Oracle-style SQL engine written in TypeScript",
   "type": "module",
   "private": true,
+  "packageManager": "pnpm@10.30.2",
   "engines": {
     "node": ">=23.6"
   },
   "scripts": {
     "start": "node src/api/server.ts",
-    "web": "node src/api/server.ts",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc",
     "css": "tailwindcss -i ./web/styles.css -o ./web/studio.css --minify"

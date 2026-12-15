@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "./index.html";
 @source "./studio.js";
+@source "./studio/*.js";
 
 @layer base {
   :root {
